@@ -24,7 +24,7 @@ The launcher starts Folioscape and opens `http://localhost:8787/` in your defaul
 - **macOS (Gatekeeper):** Control-click `Start Folioscape.command` and choose **Open**, then confirm. If macOS still blocks it, allow it under *System Settings → Privacy & Security* and double-click it once more.
 - **Windows (SmartScreen):** click **More info**, then **Run anyway**.
 
-**Full screen, settings and keeping the display awake:** Once your portfolio is saved, `http://localhost:8787/` opens straight into the full-window board with no demo controls. Open settings anytime at `http://localhost:8787/config` or press `i` (or `,`) on the board. Press `f` for true full screen (or `F11` on Windows / `Control + Command + F` on macOS) and `g` for guest mode. While the board fills the screen, Folioscape uses Screen Wake Lock to keep the display awake on its own. (Add `?demo` if you ever want the demo controls back.)
+**Full screen, settings and keeping the display awake:** On your own machine, `http://localhost:8787/` opens straight into the full-window board with no demo controls. Open settings anytime at `http://localhost:8787/config` or press `i` (or `,`) on the board. Press `f` for true full screen (or `F11` on Windows / `Control + Command + F` on macOS) and `g` for guest mode. While the board fills the screen, Folioscape uses Screen Wake Lock to keep the display awake on its own.
 
 ## On a Smart TV
 

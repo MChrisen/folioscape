@@ -21,9 +21,9 @@ o=vec4(a*.60+b*.27+c*.13,b*.52+c*.32+d*.16,value(p,4.)*.6+value(p,8.)*.4,c*.6+d*
 const SKY =
   HEAD +
   NOISE +
-  `precision highp sampler3D;out vec4 o;uniform sampler3D uV;uniform vec4 uClouds[${NK}];uniform float uRaise[${NK}];uniform vec3 uSunColour,uSkyColour,uBaseColour,uShadeColour;uniform vec2 uSunAt;uniform float uPresence,uCloudTime,uDensity,uCloudBase,uPuffScale;
+  `precision highp sampler3D;out vec4 o;uniform sampler3D uV;uniform vec4 uClouds[${NK}];uniform float uRaise[${NK}];uniform vec3 uSunColour,uSkyColour,uBaseColour,uShadeColour;uniform vec2 uSunAt;uniform float uPresence,uCloudTime,uDensity,uCloudBase,uPuffScale;uniform int uCloudCount,uSteps;
 /* the small fair-weather clouds: round lumps side by side on a flat base, largest in the middle. sm: we are in a small cloud */
-float envelope(vec3 p,out float high,out float sm){float e=0.;high=0.;sm=0.;for(int i=0;i<${NK};i++){vec4 k=uClouds[i];if(k.z<.004)continue;float t=(p.y-uCloudBase-uRaise[i])/k.z;if(t<-.05||t>1.3||abs(p.x-k.x)>k.y*1.35)continue;
+float envelope(vec3 p,out float high,out float sm){float e=0.;high=0.;sm=0.;for(int i=0;i<${NK};i++){if(i>=uCloudCount)break;vec4 k=uClouds[i];if(k.z<.004)continue;float t=(p.y-uCloudBase-uRaise[i])/k.z;if(t<-.05||t>1.3||abs(p.x-k.x)>k.y*1.35)continue;
  if(i>5){{vec3 b=(p-vec3(k.x,uCloudBase+uRaise[i]+k.z*.20,k.w))/vec3(k.y*1.02,k.z*.40,k.y*.5);float q=(1.-dot(b,b))*.80*smoothstep(-.05,.12,t);if(q>e){e=q;high=t;sm=1.;}}
   for(int j=0;j<6;j++){float a=(float(j)-2.5)*.27+.13*sin(k.w*91.+float(j)*2.7),r=k.z*(.68-.44*abs(a))*(.86+.24*sin(k.w*57.+float(j)*4.1));vec3 b=p-vec3(k.x+a*k.y,uCloudBase+uRaise[i]+k.z*.10+r*.72,k.w+.35*r*sin(float(j)*2.4+k.w*33.));
   float q=(1.-dot(b,b)/(r*r))*smoothstep(-.05,.12,t);if(q>e){e=q;high=clamp(b.y/r*.5+.5,0.,1.)*min(1.,t+.35);sm=1.;}}continue;}
@@ -38,13 +38,13 @@ void main(){vec2 uv=vec2(gl_FragCoord.x/${W}.,${Y0}+gl_FragCoord.y/${H}.*${1 - Y
  /* is there anything here at all? */float mk=0.;for(int i=0;i<${NK};i++){vec4 k=uClouds[i];if(k.z>.004&&abs(p.x-k.x)<k.y*1.35&&p.y<uCloudBase+uRaise[i]+k.z*1.2)mk=1.;}if(mk<.5||p.y<uCloudBase-.03){o=vec4(0.);return;}
  const int N=44;float dz=(z1-z0)/float(N),T=1.;vec3 L=vec3(0.);vec3 sunAt=vec3(uSunAt.x*1.778,uSunAt.y+.10,.62);float r=h(gl_FragCoord.xy+fract(uCloudTime)*31.);
  vec2 sd=p.xy-vec2(uSunAt.x*1.778,uSunAt.y);float near=exp(-dot(sd,sd)*mix(5.,3.4,smoothstep(30.,46.,uDensity))),phase=.42+1.35*near;
- for(int i=0;i<N;i++){p.z=z0+(float(i)+r)*dz;float d=density(p,true,hh);if(d<.012)continue;
+ for(int i=0;i<N;i++){if(i>=uSteps)break;p.z=z0+(float(i)+r)*dz;float d=density(p,true,hh);if(d<.012)continue;
   vec3 l=normalize(sunAt-p);float s=0.,st=.013;vec3 q=p;float ig;for(int j=0;j<5;j++){q+=l*st;s+=density(q,j<2,ig)*st;st*=1.65;}
   float tau=s*uDensity,sun=exp(-tau)*.72+exp(-tau*.22)*.28,force=1.-exp(-d*3.2);
   vec3 amb=mix(uBaseColour,uSkyColour,smoothstep(.0,.75,hh))*(.62+.38*d);vec3 e=uSunColour*sun*phase*(.35+.65*force)+mix(uShadeColour,amb,mix(.72,.66,smoothstep(30.,46.,uDensity)));
   float a=1.-exp(-d*dz*uDensity*1.15);L+=e*a*T;T*=1.-a;if(T<.015)break;}
  float A=1.-T,foot=smoothstep(uCloudBase-.006,uCloudBase+.052,uv.y);o=vec4(L,A)*foot*uPresence;/* the foot disappears in the haze of the horizon */}`;
-const BAKE_PER_FRAME = 8;
+const BAKE_PER_FRAME = 4;
 let P,
   vol,
   pl = [],
@@ -67,7 +67,7 @@ export function init() {
   bakeProg = prog(QUAD, PUFF_NOISE);
   bakeZ = 0;
   ready = false;
-  P = prog(QUAD, SKY);
+  P = null;
   pl = [target(7, W, H, { float: false }), target(8, W, H, { float: false })];
   gl.clearColor(0, 0, 0, 0);
   for (const t of pl) {
@@ -96,11 +96,12 @@ function bakeVolume(slices) {
   } else gl.flush();
 }
 const part = (t, u, a, b) => {
+  if (!P) P = prog(QUAD, SKY);
   gl.bindFramebuffer(gl.FRAMEBUFFER, t.f);
   gl.viewport(0, 0, W, H);
   gl.enable(gl.SCISSOR_TEST);
   gl.scissor(a, 0, b - a, H);
-  P({ uV: 6, ...u, uCloudTime: Ts });
+  P({ uV: 6, uCloudCount: NK, uSteps: 44, ...u, uCloudTime: Ts });
   quad();
   gl.disable(gl.SCISSOR_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);

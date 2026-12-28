@@ -51,14 +51,28 @@ export const rewritePlate = (src, i) =>
   src
     .replace(/\btextureLod\(\s*uPlate\s*,/g, `samplePlateLod(uPlateSlot[${i}],`)
     .replace(/\btexture\(\s*uPlate\s*,/g, `samplePlate(uPlateSlot[${i}],`);
+/* On-demand GLSL compilation: company themes are only compiled into SKY/COAST once active (or requested via ?special=).
+   This shrinks the startup fragment shader by ~80% on Windows ANGLE/FXC and Raspberry Pi 5 VideoCore VII */
+const specialParam = new URLSearchParams(globalThis.location?.search || '').get('special') || '',
+  compiled = new Set(mine.map((t, i) => (specialParam.includes(t.id) ? i : -1)).filter((i) => i >= 0));
+export function ensureCompiled(te, ge) {
+  let added = false;
+  for (let i = 0; i < mine.length; i++) {
+    if ((te[i] || 0) + (ge[i] || 0) > 0.004 && !compiled.has(i)) {
+      compiled.add(i);
+      added = true;
+    }
+  }
+  return added;
+}
 export const code = (hook) =>
-  mine.map((t, i) => rewritePlate(t.glsl?.[hook] || '', i)).join('\n') +
+  mine.map((t, i) => (compiled.has(i) ? rewritePlate(t.glsl?.[hook] || '', i) : '')).join('\n') +
   (first >= 0 ? general.GLSL[hook] || '' : '');
 /* from: only the themes from this slot on */
 export const call = (hook, out, arg, from = 0) =>
   mine
     .map((t, i) =>
-      i >= from && t.glsl?.[hook]
+      i >= from && compiled.has(i) && t.glsl?.[hook]
         ? `if(uTheme[${i}]+uVisitor[${i}]>.004)${out}=${t.id}${Large(hook)}(${arg},uTheme[${i}],uVisitor[${i}]);`
         : '',
     )

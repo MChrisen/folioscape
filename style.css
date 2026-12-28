@@ -385,6 +385,18 @@ summary:focus-visible,
   color: #a3a49f;
   font-size: 15px;
 }
+/* Local server: always render pure full-viewport board from first paint, never flash demo controls */
+html[data-server] body {
+  overflow: hidden;
+}
+html[data-server] main {
+  display: none !important;
+}
+html[data-server] #frame {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
 /* fill the window when true full screen is not possible */
 body.fill {
   overflow: hidden;

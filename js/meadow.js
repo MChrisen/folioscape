@@ -42,10 +42,17 @@ void main(){float x=gl_FragCoord.x,d=float(${PD - OP})-gl_FragCoord.y;/* d: pixe
    if(k>1){vec2 c=vec2((i+.5+(a-.5)*.9)*n+(b-.5)*7.,H1);float r=(k==2?2.2:3.7)*(.7+.5*a);vec2 q=(vec2(x,u)-c)/r;q.y*=1.25;float v=atan(q.y,q.x),l=length(q),m=smoothstep(1.2,.75,l+.16*abs(sin(v*2.5+a*5.)));if(m>.02){dk=max(dk,m);R=max(R,m);G=mix(G,clamp(.62+.30*q.y,0.,1.),m);B=a*.5+b*.5;}}}}
   A=dk;if(R<.02)G=.28;}
  o=vec4(R,G,B,A);}`;
-const draw = (unit, fs) => {
-  const t = gl.createTexture(),
-    f = gl.createFramebuffer();
-  gl.activeTexture(gl.TEXTURE0 + unit);
+const STRIPS = 16,
+  STRIPS_PER_FRAME = 2;
+let bakeFb = null,
+  bakeProg = null,
+  bakeStrip = 0;
+export function init() {
+  const t = gl.createTexture();
+  bakeFb = gl.createFramebuffer();
+  bakeProg = null;
+  bakeStrip = 0;
+  gl.activeTexture(gl.TEXTURE0 + 10);
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, PB, PD);
   for (const [a, b] of [
@@ -59,23 +66,35 @@ const draw = (unit, fs) => {
       a,
       b,
     ); /* a high hill is deeper than the plate. There the meadow goes on as its own mirror image, not as stretched stripes */
-  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
   gl.viewport(0, 0, PB, PD);
+  gl.clearColor(0, 0.16, 0.5, 0.5);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+/** Bake the flower plate lazily in small strips per frame so startup never hits Windows GPU TDR */
+export function update(needed, sync = false) {
+  if (!gl || !bakeFb || bakeStrip >= STRIPS || (!needed && !sync)) return;
+  if (!bakeProg) bakeProg = prog(QUAD, MEADOW);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFb);
+  gl.viewport(0, 0, PB, PD);
   gl.disable(gl.BLEND);
-  prog(QUAD, fs)({});
+  bakeProg({});
   gl.enable(gl.SCISSOR_TEST);
-  for (let i = 0; i < 16; i++) {
-    gl.scissor((PB * i) / 16, 0, PB / 16, PD);
+  const end = sync ? STRIPS : Math.min(STRIPS, bakeStrip + STRIPS_PER_FRAME);
+  for (let i = bakeStrip; i < end; i++) {
+    gl.scissor((PB * i) / STRIPS, 0, PB / STRIPS, PD);
     quad();
-    gl.flush();
   }
+  bakeStrip = end;
   gl.disable(gl.SCISSOR_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(f);
-};
-export function init() {
-  draw(10, MEADOW);
+  if (bakeStrip >= STRIPS) {
+    gl.deleteFramebuffer(bakeFb);
+    bakeFb = null;
+    bakeProg = null;
+  } else gl.flush();
 }
 /* lookup: x 0-1 and the depth below the edge in picture heights */
 export const READ = `uniform sampler2D uMeadowPlate;

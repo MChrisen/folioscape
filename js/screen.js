@@ -11,7 +11,11 @@ const KEY = 'folioscape-screen',
 const q = new URLSearchParams(globalThis.location?.search || ''),
   ASKED = q.has('screen'),
   SHOT = q.has('shot'),
-  DEMO = q.has('demo') || ['view', 'time', 'result', 'special', 'season', 'sequence', 'example'].some((k) => q.has(k));
+  HAS_SERVER = () =>
+    !!(
+      globalThis.document?.documentElement?.hasAttribute?.('data-server') ||
+      (globalThis.document?.documentElement?.dataset && 'server' in globalThis.document.documentElement.dataset)
+    );
 export const TV = q.has('tv');
 /** Parse ?res= height (e.g. 720, 900, 1080) or scale factor (0.5..1) into a #gl render scale, or null. */
 export function parseResScale(search) {
@@ -68,14 +72,14 @@ export async function syncWakeLock(active) {
   });
   return true;
 }
-/* a browser with the user's own portfolio fills the window cleanly (unless ?demo was asked for);
-   the demo bar stays for the public web demo, first setup before adding trades, or ?demo */
+/* On a local server (data-server) the demo controls are completely removed: the board always fills the window.
+   Demo controls only exist on the static web demo (GitHub Pages) */
 const covers = () =>
     typeof innerWidth === 'number' &&
     typeof screen === 'object' &&
     innerWidth >= screen.width - 1 &&
     innerHeight >= screen.height - 1,
-  locked = () => ASKED || TV || (real() && !DEMO) || (live() && covers());
+  locked = () => ASKED || TV || HAS_SERVER() || (live() && covers());
 export function update() {
   if (SHOT) return;
   const on = locked() || wanted;

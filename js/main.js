@@ -66,7 +66,7 @@ import { clusters } from './cumulus.js';
 import * as special from './special.js';
 import * as world from './world.js';
 import * as sequence from './sequence.js';
-import { THEMES, OWN, bindPlate, withGeneral } from './themes/index.js';
+import { THEMES, OWN, bindPlate, withGeneral, ensureCompiled } from './themes/index.js';
 import * as general from './themes/general.js';
 import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
@@ -439,6 +439,7 @@ function themeStep(dt) {
     THEME_ON[i] = snap ? themeGoal : clamp(THEME_ON[i] + clamp(themeGoal - THEME_ON[i], -dt / 2.2, dt / 2.6));
     VISITOR_ON[i] = snap ? visitorGoal : clamp(VISITOR_ON[i] + clamp(visitorGoal - VISITOR_ON[i], -dt / 2.2, dt / 2.6));
   }
+  if (ensureCompiled(THEME_ON, VISITOR_ON) && gl) sky.build();
   bindPlate(THEME_ON, VISITOR_ON);
 }
 let findT = -9;
@@ -1651,6 +1652,7 @@ for (const b of $('tabs').children) {
   panel.hidden = true;
 }
 $('settings').hidden = !SERVER;
+if (SERVER) document.querySelector('main')?.setAttribute('hidden', '');
 function fit() {
   const f = document.fullscreenElement || document.body.classList.contains('fill'),
     w = f ? innerWidth : document.documentElement.clientWidth,

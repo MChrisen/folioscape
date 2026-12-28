@@ -130,10 +130,13 @@ y0=mix(y0,uMan.y,exp(-pow((uv.x-uMan.x)*62.,2.)));/* a small level patch for the
 float yc=H+y0-uDrop,dp=yc-uv.y;
 float g1=exp(-e*e*(e<0.?30.:900.)),g2=exp(-e*e*(e<0.?26.:120.));/* the light gathers in towards right now and lets go just after */
 float large=smoothstep(.55,1.,uUp);vec3 lc0=mix(mix(uGlowC,vec3(1.,.97,.92),.24*(1.-large)),mix(uGlowC,uHor,.35),uSunk);lc0=mix(lc0,lc0*lc0,.45*large);/* the light of the edge: the glow's own colour, a shade lighter */
-/* what lies hidden under land is not computed */
+/* what lies hidden under land is not computed; scene() is called once to keep ANGLE/FXC HLSL size halved on Windows */
 if(dp<.006||uSunk>.01){
-if(uv.y>H)c=scene(uv,.0008);else{float d=H-uv.y,z=1./(d+.045);float w=vn(vec2(uv.x*z*1.7+uT*.10,z*5.+uT*.42))*.6+vn(vec2(uv.x*z*4.-uT*.16,z*11.+uT*.6))*.4-.5;
-w*=uChop*(.25+.75*smoothstep(0.,.07,d));c=scene(vec2(uv.x+w*.024*(.3+d*3.),H+d*.9+w*.045*min(1.,d*8.)),.0015+.10*min(d,.25))*(.92-.30*d);c=mix(c,mix(uLand,uFar,.42),smoothstep(.0,.27,d)*.72)+w*.040*uHor;
+float d=0.,w=0.;vec2 suv=uv;float sbl=.0008;
+if(uv.y<=H){d=H-uv.y;float z=1./(d+.045);w=vn(vec2(uv.x*z*1.7+uT*.10,z*5.+uT*.42))*.6+vn(vec2(uv.x*z*4.-uT*.16,z*11.+uT*.6))*.4-.5;
+w*=uChop*(.25+.75*smoothstep(0.,.07,d));suv=vec2(uv.x+w*.024*(.3+d*3.),H+d*.9+w*.045*min(1.,d*8.));sbl=.0015+.10*min(d,.25);}
+c=scene(suv,sbl);
+if(uv.y<=H){c=mix(c*(.92-.30*d),mix(uLand,uFar,.42),smoothstep(.0,.27,d)*.72)+w*.040*uHor;
 /* a quiet, broken gleam on the water below the glow */
 float bx=(uv.x-uSun.x)*1.778;c+=uGlowC*exp(-bx*bx*(5.+d*10.))*smoothstep(-.10,.30,w)*exp(-d*7.)*smoothstep(0.,.02,d)*.22*uGlow;${theme.call('water', 'c', 'c,uv')}}}
 float in_=smoothstep(-.0009,.0009,dp);
@@ -205,6 +208,7 @@ export function init() {
 export function drawSky(u) {
   if (u.uBase) drawBanks(u);
   if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo, u.sync) };
+  plate.update((u.uUp || 0) > 0.15, u.sync);
   gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.f);
   gl.viewport(0, 0, tgt.w, tgt.h);
   S({ uBank: 5, ...theme.PLATES, uProf: 3, ...u, uRes: [tgt.w, tgt.h] });
