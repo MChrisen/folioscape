@@ -247,6 +247,9 @@
 .settings .right p {
   margin-top: 12px;
 }
+.settings .price-error {
+  color: #ffc79c;
+}
 /* the layers */
 .settings .layers {
   position: relative;
@@ -571,6 +574,37 @@
 .settings .prose + .buttons {
   margin-top: 18px;
 }
+.settings .notice {
+  margin-top: 14px;
+  max-width: 66ch;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid #ffb27d;
+  color: #e6eff5;
+}
+.settings .notice + .buttons {
+  margin-top: 18px;
+}
+.settings .note {
+  margin-top: 10px;
+}
+.settings .health {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(160px, 260px));
+  gap: 12px 32px;
+  margin-top: 14px;
+}
+.settings .health dt {
+  font-size: 15px;
+  color: var(--muted);
+}
+.settings .health dd {
+  font-weight: 500;
+  margin-top: 2px;
+}
+.settings .health + .buttons,
+.settings .health + .notice {
+  margin-top: 18px;
+}
 .settings .buttons {
   display: flex;
   flex-wrap: wrap;
@@ -712,8 +746,37 @@
   margin-bottom: 14px;
 }
 .settings .lock .pair input {
-  max-width: 240px;
   background: rgba(7, 29, 53, 0.4);
+}
+.settings .pin-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1;
+  max-width: 240px;
+  min-width: 0;
+}
+.settings .field .pin-wrap {
+  display: flex;
+  max-width: none;
+}
+.settings .pin-wrap input {
+  width: 100%;
+  max-width: none;
+  padding-right: 68px;
+}
+.settings .pin-eye {
+  position: absolute;
+  right: 12px;
+  min-height: 40px;
+  padding: 0 6px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.settings .pin-eye:hover {
+  color: #fff;
 }
 .settings header .lock .primary {
   margin: 0;
@@ -1123,9 +1186,6 @@
     top: 12px;
   }
   .settings[data-phase='ready'] .right p {
-    position: absolute;
-    right: 0;
-    top: 0;
     display: none;
   }
   .settings h1 {
@@ -1154,6 +1214,11 @@
   .settings .mobileOnly {
     display: inline;
     font-weight: 400;
+  }
+  .settings .mobileOnly.price-error {
+    display: block;
+    flex-basis: 100%;
+    font-weight: 500;
   }
   .settings .help {
     font-size: 18px;
@@ -1245,8 +1310,13 @@
   .settings .files li > span.muted {
     margin-left: 0;
   }
-  .settings .pair input {
+  .settings .pair input,
+  .settings .pin-wrap {
     max-width: none;
+  }
+  .settings .health {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 20px;
   }
   .settings .line {
     flex-wrap: wrap;

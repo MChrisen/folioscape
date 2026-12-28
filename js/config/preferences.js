@@ -1,5 +1,5 @@
 // The lower part of the settings page: how the board looks and counts, special days, the PIN, and the backup. Every choice here takes effect at once.
-import { t, LANGUAGES, clock } from '../i18n.js';
+import { t, LANGUAGES, clock, num } from '../i18n.js';
 import { BASES } from '../currency.js';
 import { FLAGS } from '../flags.js';
 import * as settings from '../settings.js';
@@ -10,7 +10,7 @@ import { SERVER, setPin, forget } from '../portfolio/store.js';
 import { sheet, esc, options, download, reason } from './sheet.js';
 const FLAG_ORDER = [
   'dk',
-  'look',
+  'se',
   'no',
   'fi',
   'is',
@@ -66,13 +66,65 @@ const row = (k, note = '') =>
 const toggle = (k) =>
   `<li><label class="toggle"><input type="checkbox" role="switch" data-f="p-${k}" data-pref="${k}"${settings.get()[k] ? ' checked' : ''}><span>${t('pref.' + k, { from: clock(23), to: clock(6, 30) })}</span></label></li>`;
 
+const span = (sec) => {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  if (s < 60) return t('health.lessMin');
+  if (s < 3600) return t('time.m', { m: Math.floor(s / 60) });
+  if (s < 86400) {
+    const h = Math.floor(s / 3600),
+      m = Math.floor((s % 3600) / 60);
+    return m ? t('time.hm', { h, m }) : t('time.h', { h });
+  }
+  const d = Math.floor(s / 86400),
+    h = Math.floor((s % 86400) / 3600);
+  return h ? t('health.daysHours', { d, h }) : t('health.days', { d });
+};
+const priceAge = (yahoo, now) => {
+  const at = Math.max(Number(yahoo?.lastQuoteAt) || 0, Number(yahoo?.lastSparkAt) || 0);
+  if (!at) return t('health.pricesNone');
+  const s = Math.max(0, Math.floor((now - at) / 1000));
+  return s < 60 ? t('health.justNow') : t('health.ago', { time: span(s) });
+};
+const diskSize = (mb) => (mb >= 1024 ? `${num(mb / 1024, 1)}\u00a0GB` : `${num(mb, 0)}\u00a0MB`);
+const noteHtml = (n) =>
+  n ? `<p class="${n.error ? 'answer' : 'note muted'}" role="${n.error ? 'alert' : 'status'}">${esc(n.text)}</p>` : '';
+function healthSection({ health, reloadNote, systemOpen, reloading }) {
+  if (!SERVER || !health) return '';
+  const now = Date.now(),
+    up = span(health.uptime),
+    waitMs = (Number(health.yahoo?.rateLimitedUntil) || 0) - now,
+    summary = [
+      t('health.up', { time: up }),
+      ...(health.screens != null ? [t('health.screensCount', { n: health.screens })] : []),
+      ...(health.piTempC != null ? [`${num(health.piTempC, 0)}\u00a0°C`] : []),
+    ].join(' · '),
+    rows = [
+      [t('health.uptime'), up],
+      [t('health.prices'), priceAge(health.yahoo, now)],
+      ...(health.screens != null ? [[t('health.screens'), num(health.screens)]] : []),
+      ...(health.memMB != null ? [[t('health.memory'), `${num(health.memMB, 0)}\u00a0MB`]] : []),
+      ...(health.diskFreeMB != null ? [[t('health.disk'), diskSize(health.diskFreeMB)]] : []),
+      ...(health.piTempC != null ? [[t('health.temp'), `${num(health.piTempC, 1)}\u00a0°C`]] : []),
+    ];
+  return `<section aria-labelledby="i-system"><h2 id="i-system">${t('health.title')}</h2><details data-d="system"${systemOpen ? ' open' : ''}><summary data-f="system">${esc(summary)}</summary><dl class="health">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${waitMs > 0 ? `<p class="notice" role="status">${t('health.rateLimited', { n: Math.max(1, Math.ceil(waitMs / 60000)) })}</p>` : ''}${health.piThrottled === true ? `<p class="notice" role="status">${t('health.throttled')}</p>` : ''}<p class="buttons"><button data-g="reloadBoard" data-f="reloadBoard"${reloading ? ' disabled' : ''}>${t('health.reload')}</button></p>${noteHtml(reloadNote)}</details></section>`;
+}
+
 /** approx: {quantity, currencies} from the engine: how many trades had to be converted with a market rate */
-export function preferencesHtml({ approx = null, problem = '' } = {}) {
+export function preferencesHtml({
+  approx = null,
+  problem = '',
+  health = null,
+  pinNote = null,
+  reloadNote = null,
+  systemOpen = false,
+  clearing = false,
+  reloading = false,
+} = {}) {
   const opens = localTime(times(nextDay(new Date().toISOString().slice(0, 10))).open).clock;
   return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('timeZone', t('pref.opens', { time: opens }))}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul></div></section>
  <section aria-labelledby="i-days"><h2 id="i-days">${t('days')}</h2><div><ul class="toggle-list">${['visitors', 'antics', 'christmas'].map(toggle).join('')}</ul><ul class="choices">${row('flag')}</ul></div></section>
- ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p><p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p></div></section>` : ''}
- ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p><p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}`;
+ ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p>${!settings.hasPin() && health?.lanOpenWithoutPin ? `<p class="notice">${t('pin.lanOpen')}</p>` : ''}<p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}
+ ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p><p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}${healthSection({ health, reloadNote, systemOpen, reloading })}`;
 }
 /** Stores one choice. Returns a message when it could not be stored */
 export async function choose(el) {
@@ -90,15 +142,23 @@ export async function choose(el) {
 export function pinSheet(root, done) {
   const D = sheet(
       root,
-      `<form novalidate autocomplete="off"><h2>${t('pin.choose')}</h2><p>${t('pin.explain')}</p><div class="field"><label for="pf">${t('pin.new')}</label><input id="pf" name="pin" inputmode="numeric" autocomplete="off" minlength="4" maxlength="64"><span class="answer" role="alert"></span></div><p class="muted">${t('pin.forgot')}</p><div class="bottom"><span><button type="button" data-cancel>${t('cancel')}</button><button type="submit" class="primary">${t('pin.use')}</button></span></div></form>`,
+      `<form novalidate autocomplete="off"><h2>${t('pin.choose')}</h2><p>${t('pin.explain')}</p><div class="field"><label for="pf">${t('pin.new')}</label><span class="pin-wrap"><input id="pf" name="pin" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" minlength="4" maxlength="64"><button type="button" class="text pin-eye" aria-controls="pf" aria-label="${t('pin.showLabel')}">${t('pin.show')}</button></span><span class="answer" role="alert"></span></div><p class="muted">${t('pin.forgot')}</p><div class="bottom"><span><button type="button" data-cancel>${t('cancel')}</button><button type="submit" class="primary">${t('pin.use')}</button></span></div></form>`,
       { label: t('pin.choose') },
     ),
     i = D.$('#pf'),
+    eye = D.$('.pin-eye'),
     say = (s) => {
       D.$('.answer').textContent = s;
       i.setAttribute('aria-invalid', 'true');
       i.focus();
     };
+  eye.onclick = () => {
+    const shown = i.type === 'password';
+    i.type = shown ? 'text' : 'password';
+    eye.textContent = t(shown ? 'pin.hide' : 'pin.show');
+    eye.setAttribute('aria-label', t(shown ? 'pin.hideLabel' : 'pin.showLabel'));
+    i.focus();
+  };
   D.$('[data-cancel]').onclick = D.close;
   D.$('form').onsubmit = async (e) => {
     e.preventDefault();

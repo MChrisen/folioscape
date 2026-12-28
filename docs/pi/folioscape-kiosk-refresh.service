@@ -1,0 +1,9 @@
+# Restarts Chromium cleanly once a day so long-running Mesa V3D and V8 memory is reclaimed.
+# Install alongside folioscape-kiosk-refresh.timer in ~/.config/systemd/user/.
+
+[Unit]
+Description=Daily Chromium refresh for Folioscape kiosk
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user restart folioscape-kiosk.service

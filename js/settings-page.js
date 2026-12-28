@@ -13,6 +13,7 @@ import * as settings from './settings.js';
 import { t, has, lang, num, signed, percent, date as day, list, clock } from './i18n.js';
 import { nameInText, getBase, money, moneySigned, price, unit, pair, homeCurrency } from './currency.js';
 import { esc as e, typed, options, download, reason } from './config/sheet.js';
+import { request } from './request.js';
 import { tradeForm } from './config/trade-form.js';
 import { mappingForm } from './config/mapping-form.js';
 import { guestSwitch, guestCover } from './config/guest-switch.js';
@@ -75,7 +76,16 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     clashes = [],
     behind = false,
     back = null,
-    code = '';
+    code = '',
+    showCode = false,
+    health = null,
+    pinNote = null,
+    reloadNote = null,
+    clearing = false,
+    reloading = false,
+    systemToggled = false,
+    pinNoteTimer = 0,
+    reloadNoteTimer = 0;
   market.base = getBase();
   const toBoard = new URLSearchParams(location.search).has('board');
   root.classList.add('settings');
@@ -362,7 +372,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       );
     else if (phase === 'locked')
       top.innerHTML = H(
-        `<p class="large">${t('pin.enter')}</p><form class="lock" data-form="code" novalidate><label for="code">${t('pin.enter.text')}</label><span class="pair"><input id="code" data-f="code" name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="64"><button class="primary">${t('pin.unlock')}</button></span><span class="answer" role="alert">${e(code)}</span></form><p class="muted forgotten">${t('pin.forgot')}</p>`,
+        `<p class="large">${t('pin.enter')}</p><form class="lock" data-form="code" novalidate><label for="code">${t('pin.enter.text')}</label><span class="pair"><span class="pin-wrap"><input id="code" data-f="code" name="pin" type="${showCode ? 'text' : 'password'}" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64"><button type="button" class="text pin-eye" data-g="toggleCode" aria-controls="code" aria-label="${t(showCode ? 'pin.hideLabel' : 'pin.showLabel')}">${t(showCode ? 'pin.hide' : 'pin.show')}</button></span><button class="primary">${t('pin.unlock')}</button></span><span class="answer" role="alert">${e(code)}</span></form><p class="muted forgotten">${t('pin.forgot')}</p>`,
       );
     else if (phase === 'guest') top.innerHTML = H(guestCover());
     else if (phase === 'prices') top.innerHTML = H(`<p class="large">${t('reading.prices')}</p>`);
@@ -376,7 +386,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       const d = market.date(symbols().filter((s) => !s.includes('='))),
         K = unit(),
         priceDay = d ? t('prices.from', { date: day(d, 'day') }) : '';
-      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${money(R.value)}</span>${K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true"></span>${K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p><p class="gain">${arrow(R.gain)}<span>${moneySigned(R.gain)}</span> <span>${R.pct === null ? '' : percent(R.pct)}</span> <small>${t(Math.round(R.gain) < 0 ? 'loss.since' : 'gain.since')}</small></p><p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch() : firstSetup()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>` : saved ? board : ''}<p>${priceDay}</p>${pricesError ? `<p>${t('prices.none')}</p>` : ''}</div>`;
+      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${money(R.value)}</span>${K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true"></span>${K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p><p class="gain">${arrow(R.gain)}<span>${moneySigned(R.gain)}</span> <span>${R.pct === null ? '' : percent(R.pct)}</span> <small>${t(Math.round(R.gain) < 0 ? 'loss.since' : 'gain.since')}</small></p><p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}${pricesError ? `<span class="mobileOnly price-error" role="alert">${t('prices.none')}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch() : firstSetup()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>` : saved ? board : ''}<p class="price-day">${priceDay}</p>${pricesError ? `<p class="price-error" role="alert">${t('prices.none')}</p>` : ''}</div>`;
       const el = $('[data-total]'),
         v = { v: lastNumber || 0 };
       odo = new Odo(
@@ -468,9 +478,20 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       v = f.kind === 'paid' ? num(f.value, 2) : '';
     return `<form data-field="${f.kind}" data-n="${e(f.key)}" data-id="${e(s.id)}"><label for="${id}">${e(f.label)}</label><span class="pair"><input id="${id}" data-f="${id}" name="v" autocomplete="off" spellcheck="false" ${f.kind === 'paid' || f.kind === 'split' ? 'inputmode="decimal"' : 'autocapitalize="characters"'} value="${v}"><button>${t(f.kind === 'paid' ? 'fix.price' : 'use')}</button></span><span class="answer" role="alert"></span></form>`;
   }
+  const prefs = (approx = null) =>
+    preferencesHtml({
+      approx,
+      problem: prefError,
+      health,
+      pinNote,
+      reloadNote,
+      systemOpen: opened.has('system'),
+      clearing,
+      reloading,
+    });
   function showGround() {
     if (!R || phase === 'guest' || phase === 'prices') {
-      ground.innerHTML = phase === 'empty' ? preferencesHtml({ problem: prefError }) : '';
+      ground.innerHTML = phase === 'empty' ? prefs() : '';
       return;
     }
     const look = R.look
@@ -512,7 +533,45 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
           .join('')}</ul></section>`
       : ''
   }
-  ${sold.length ? `<section aria-labelledby="i-sold"><h2 id="i-sold">${t('sold')}</h2><details data-d="sold"${opened.has('sold') ? ' open' : ''}><summary>${t('sold.sum', { n: sold.length, money: moneySigned(sold.reduce((s, x) => s + x.realised, 0)) })}</summary><ul class="sold">${sold.map((x) => `<li><b>${e(x.name)}</b><span>${t('fromTo', { from: short(x.first), to: short(x.last) })}</span><span class="number">${moneySigned(x.realised)}</span></li>`).join('')}</ul></details></section>` : ''}${preferencesHtml({ approx: R.roughly, problem: prefError })}`;
+  ${sold.length ? `<section aria-labelledby="i-sold"><h2 id="i-sold">${t('sold')}</h2><details data-d="sold"${opened.has('sold') ? ' open' : ''}><summary>${t('sold.sum', { n: sold.length, money: moneySigned(sold.reduce((s, x) => s + x.realised, 0)) })}</summary><ul class="sold">${sold.map((x) => `<li><b>${e(x.name)}</b><span>${t('fromTo', { from: short(x.first), to: short(x.last) })}</span><span class="number">${moneySigned(x.realised)}</span></li>`).join('')}</ul></details></section>` : ''}${prefs(R.roughly)}`;
+  }
+  function refreshGround() {
+    if (!['ready', 'empty'].includes(phase)) return;
+    if (root.contains(document.activeElement) && document.activeElement.matches?.('input:not([type=checkbox]),select'))
+      return;
+    const f = ground.contains(document.activeElement) ? document.activeElement.dataset?.f : null;
+    showGround();
+    if (f) ground.querySelector(`[data-f="${CSS.escape(f)}"]`)?.focus({ preventScroll: true });
+  }
+  const clearSoon = (which, ms = 6000) => {
+    if (which === 'pin') {
+      clearTimeout(pinNoteTimer);
+      pinNoteTimer = setTimeout(() => {
+        pinNote = null;
+        refreshGround();
+      }, ms);
+      pinNoteTimer.unref?.();
+    } else {
+      clearTimeout(reloadNoteTimer);
+      reloadNoteTimer = setTimeout(() => {
+        reloadNote = null;
+        refreshGround();
+      }, ms);
+      reloadNoteTimer.unref?.();
+    }
+  };
+  async function fetchHealth() {
+    if (!store.SERVER) return;
+    try {
+      const h = await request('api/health');
+      if (!h || typeof h !== 'object') return;
+      health = h;
+      if (!systemToggled && (h.piThrottled === true || (Number(h.yahoo?.rateLimitedUntil) || 0) > Date.now()))
+        opened.add('system');
+      refreshGround();
+    } catch {
+      /* health is optional; older servers or offline state simply omit the status section */
+    }
   }
 
   const nameOf = (i) =>
@@ -750,6 +809,8 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
   function lock() {
     phase = 'locked';
     R = null;
+    showCode = false;
+    health = null;
     show();
   }
   /* The portfolio has been saved from another device. What was changed here is laid on top of it, and nothing is saved before the person has seen it */
@@ -931,19 +992,77 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     },
     template: () => download(t('files.template.name'), template(), 'text/csv'),
     choice: () => $('#choice')?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }),
+    toggleCode: () => {
+      const i = $('#code'),
+        b = $('[data-g=toggleCode]');
+      if (!i || !b) return;
+      showCode = i.type === 'password';
+      i.type = showCode ? 'text' : 'password';
+      b.textContent = t(showCode ? 'pin.hide' : 'pin.show');
+      b.setAttribute('aria-label', t(showCode ? 'pin.hideLabel' : 'pin.showLabel'));
+      i.focus();
+    },
     pin: () =>
       pinSheet(root, () => {
+        pinNote = null;
         show();
         announce(t('pin.on'));
+        fetchHealth();
       }),
     pinoff: async () => {
       try {
         await removePin();
         prefError = '';
+        pinNote = null;
       } catch (x) {
         prefError = reason(x);
       }
       show();
+      fetchHealth();
+    },
+    clearSessions: async () => {
+      if (!store.SERVER || clearing) return;
+      clearing = true;
+      pinNote = null;
+      refreshGround();
+      try {
+        await request('api/sessions/clear', { method: 'POST', body: {} });
+        pinNote = { text: t('pin.cleared') };
+        announce(t('pin.cleared'));
+        clearSoon('pin');
+      } catch (x) {
+        if (x.reason === 'locked') {
+          clearing = false;
+          return lock();
+        }
+        pinNote = { text: reason(x), error: true };
+        announce(pinNote.text);
+      } finally {
+        clearing = false;
+        refreshGround();
+      }
+    },
+    reloadBoard: async () => {
+      if (!store.SERVER || reloading) return;
+      reloading = true;
+      reloadNote = null;
+      refreshGround();
+      try {
+        await request('api/reload', { method: 'POST', body: {} });
+        reloadNote = { text: t('health.reloaded') };
+        announce(t('health.reloaded'));
+        clearSoon('reload');
+      } catch (x) {
+        if (x.reason === 'locked') {
+          reloading = false;
+          return lock();
+        }
+        reloadNote = { text: reason(x), error: true };
+        announce(reloadNote.text);
+      } finally {
+        reloading = false;
+        refreshGround();
+      }
     },
     copy: () => backup({ ...draft, saved: draft.saved || null }),
     fetchCopy: () => picker.click(),
@@ -956,9 +1075,12 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
           back = null;
           errors = [];
           lastNumber = 0;
+          pinNote = null;
+          reloadNote = null;
           corrections();
           root.dispatchEvent(new CustomEvent('saved'));
           (root.closest('dialog') || window).scrollTo({ top: 0 });
+          fetchHealth();
         },
       }),
     look: (i) => {
@@ -981,7 +1103,12 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     'toggle',
     (x) => {
       const d = x.target.dataset?.d;
-      if (d) x.target.open ? opened.add(d) : opened.delete(d);
+      if (!d) return;
+      x.target.open ? opened.add(d) : opened.delete(d);
+      if (d === 'system') {
+        systemToggled = true;
+        if (x.target.open) fetchHealth();
+      }
     },
     true,
   );
@@ -1008,6 +1135,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       try {
         await store.unlock(f.elements.pin.value);
         code = '';
+        showCode = false;
         if (toBoard) {
           location.replace('index.html');
           return;
@@ -1122,7 +1250,8 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       rebase(r.state); /* also after the PIN has been entered in the middle of a change */
       show(!!R);
       freshPrices();
-      if (store.SERVER)
+      if (store.SERVER) {
+        fetchHealth();
         fetch('api/day', { cache: 'no-store' })
           .then((r) => r.json())
           .then((o) => {
@@ -1135,6 +1264,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
               show();
           })
           .catch(() => {});
+      }
     } catch (x) {
       phase = x.reason === 'locked' ? 'locked' : 'offline';
       show();
@@ -1179,6 +1309,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       get draft() {
         return draft;
       },
+      get health() {
+        return health;
+      },
+      fetchHealth,
     },
   };
 }

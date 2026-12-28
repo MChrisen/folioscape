@@ -16,6 +16,11 @@ let kept = {
     saved: 'v1',
   },
   zzz = 60;
+let healthAnswer = null,
+  oldPrices = [],
+  reloadResponse = () => ({ ok: true }),
+  clearCount = 0,
+  reloadCount = 0;
 const saves = [],
   { promise: asking, resolve: ask } =
     Promise.withResolvers(); /* the prices the page asks for itself come when the test says so */
@@ -38,11 +43,22 @@ const doc = page({
         .map((s) => [s, flat('USD', zzz + 5)]),
     ),
     missing: [],
-    old: [],
+    old: oldPrices,
   }),
   'GET day': { day: null, clock: Date.now() },
+  'GET health': () => healthAnswer,
+  'POST reload': () => {
+    reloadCount++;
+    return reloadResponse();
+  },
+  'POST sessions/clear': () => {
+    clearCount++;
+    return { ok: true };
+  },
 });
 const { settingsPage } = await import('../js/settings-page.js'),
+  { setHasPin } = await import('../js/settings.js'),
+  { pinSheet } = await import('../js/config/preferences.js'),
   root = new El(),
   P = await settingsPage(root),
   value = () => P._.R?.now[0]?.price;
@@ -112,4 +128,96 @@ test('a file without a single date does not stop the page', async () => {
   await until(() => P._.draft.files.length === 1);
   await until(() => /Village bank/.test(root.querySelector('.ground').innerHTML));
   assert.equal(root.dataset.phase, 'ready');
+});
+test('Sweden appears in the flag list, and missing /api/health is ignored gracefully', () => {
+  const ground = root.querySelector('.ground').innerHTML;
+  assert.match(ground, /<option value="se">Sweden<\/option>/);
+  assert.doesNotMatch(ground, /id="i-system"/);
+  assert.equal(P._.health, null);
+});
+test('system status shows health metrics, LAN-without-PIN notice, conditional warnings, and reloads the board', async () => {
+  const ground = () => root.querySelector('.ground').innerHTML;
+  healthAnswer = {
+    ok: true,
+    uptime: 93600,
+    memMB: 52,
+    diskFreeMB: 14336,
+    piTempC: 48.5,
+    piThrottled: false,
+    lanOpenWithoutPin: true,
+    screens: 2,
+    yahoo: {
+      lastQuoteAt: Date.now() - 120000,
+      lastSparkAt: Date.now() - 300000,
+      rateLimitedUntil: 0,
+      errors: 0,
+      hasOvernight: true,
+    },
+  };
+  await P._.fetchHealth();
+  assert.match(ground(), /Anyone on your home network can see and change the portfolio until you choose a PIN/);
+  assert.match(ground(), /id="i-system"/);
+  assert.match(ground(), /1 d 2 h/);
+  assert.match(ground(), /2 screens/);
+  assert.match(ground(), /52\u00a0MB/);
+  assert.match(ground(), /14\.0\u00a0GB/);
+  assert.match(ground(), /48\.5\u00a0°C/);
+  assert.doesNotMatch(ground(), /throttling|Yahoo is paused|Log out other devices/);
+  press('reloadBoard');
+  await until(() => reloadCount === 1 && /The board is reloading/.test(ground()));
+
+  healthAnswer = {
+    ...healthAnswer,
+    piTempC: null,
+    piThrottled: true,
+    yahoo: { ...healthAnswer.yahoo, rateLimitedUntil: Date.now() + 180000 },
+  };
+  await P._.fetchHealth();
+  assert.doesNotMatch(ground(), /CPU temperature/);
+  assert.match(ground(), /The Pi is throttling/);
+  assert.match(ground(), /Yahoo is paused for about 3 minutes/);
+});
+test('when a PIN is set, the LAN notice hides and other devices can be logged out', async () => {
+  const ground = () => root.querySelector('.ground').innerHTML;
+  setHasPin(true);
+  await P._.fetchHealth();
+  assert.doesNotMatch(ground(), /Anyone on your home network can see and change the portfolio until you choose a PIN/);
+  assert.match(ground(), /data-g="clearSessions"/);
+  press('clearSessions');
+  await until(() => clearCount === 1 && /Other devices have been logged out/.test(ground()));
+  setHasPin(false);
+});
+test('price errors render in both the desktop sidebar and mobile status line', async () => {
+  oldPrices = ['ZZZ'];
+  kept = { ...kept, saved: 'v7' };
+  lines[0].say('portfolio', 1);
+  await until(() => /mobileOnly price-error/.test(root.querySelector('header').innerHTML));
+  const head = root.querySelector('header').innerHTML;
+  assert.match(head, /<span class="mobileOnly price-error" role="alert">New prices cannot be fetched right now<\/span>/);
+  assert.match(head, /<p class="price-error" role="alert">New prices cannot be fetched right now<\/p>/);
+  oldPrices = [];
+});
+test('PIN inputs allow alphanumeric characters and offer a show/hide toggle', async () => {
+  let dialogEl = null;
+  const origCreate = doc.createElement;
+  doc.createElement = () => {
+    const el = new El();
+    el.showModal = () => {};
+    el.close = () => {};
+    dialogEl = el;
+    return el;
+  };
+  pinSheet(root, () => {});
+  doc.createElement = origCreate;
+  assert.doesNotMatch(dialogEl.innerHTML, /inputmode="numeric"/);
+  assert.match(dialogEl.innerHTML, /id="pf"[^>]*type="password"/);
+  assert.match(dialogEl.innerHTML, /class="text pin-eye"/);
+
+  reloadResponse = () => Response.json({ error: 'locked' }, { status: 401 });
+  press('reloadBoard');
+  await until(() => root.dataset.phase === 'locked');
+  const head = root.querySelector('header').innerHTML;
+  assert.doesNotMatch(head, /inputmode="numeric"/);
+  assert.match(head, /id="code"[^>]*type="password"/);
+  assert.match(head, /data-g="toggleCode"/);
 });
