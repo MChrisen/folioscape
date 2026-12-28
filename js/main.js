@@ -121,6 +121,7 @@ let fast = false,
   cross = 0,
   now = tOf(TIMES.day[0]),
   bell = 0,
+  closeBreath = 0,
   snap = true,
   odos = [],
   raf = 0;
@@ -207,7 +208,7 @@ const DAY_T = new Float32Array(N * 6),
       w = [0];
     for (let i = 1; i < N; i++) w.push(w[i - 1] + (q() + q() - 1) * 0.27);
     for (let i = 0; i < N; i++) DAY_T[k * N + i] = w[i] + ((END[k] - w[N - 1]) * i) / (N - 1);
-    CREST[k] = END[k] > 0 ? 1 : 0;
+    CREST[k] = clamp(END[k] / 3);
   }
 }
 let dayVer = 0,
@@ -476,23 +477,69 @@ const ctx = () => ({
 });
 const asRgb = (c) => (typeof c === 'string' ? hex(c) : c);
 /* the colours of the hour: by the day's result, and in the weekend by the result since purchase */
-const hourColours = (base) => {
-  const clear = mood(base, pctNow, st.time);
-  return wk() ? greyer(clear, mood(base, -2, st.time), weekendGrey(at(WEEKS - 1)), blend) : clear;
+const hourColours = (base, time = st.time) => {
+  const clear = mood(base, pctNow, time);
+  return wk() ? greyer(clear, mood(base, -2, time), weekendGrey(at(WEEKS - 1)), blend) : clear;
+};
+/* smooth daylight progression in live weekday mode over the final 45-75 minutes before each session change; demo anchors and ?shot remain pure */
+function daylightMix() {
+  if (!LIVE || !current.trade || wk() || !current.t) return null;
+  const h = hour(),
+    atH = (ms) => 3 + (ms - current.t.start) / 36e5,
+    hPre = atH(current.t.pre),
+    hOpen = atH(current.t.open),
+    hClose = atH(current.t.close),
+    hEnd = atH(current.t.end);
+  if (st.time === 'night') {
+    const w = Math.min(0.92, Math.max(0.25, (hPre - 3) * 0.35)),
+      f = smooth(hPre - w, hPre, h) * 0.72;
+    return f > 0.002 ? { to: 'morning', f } : null;
+  }
+  if (st.time === 'morning') {
+    const w = Math.min(0.75, Math.max(0.25, (hOpen - hPre) * 0.45)),
+      f = smooth(hOpen - w, hOpen, h) * 0.55;
+    return f > 0.002 ? { to: 'day', f } : null;
+  }
+  if (st.time === 'day') {
+    const w = Math.min(1.25, Math.max(0.35, (hClose - hOpen) * 0.35)),
+      f = smooth(hClose - w, hClose, h) * 0.88;
+    return f > 0.002 ? { to: 'evening', f } : null;
+  }
+  if (st.time === 'evening') {
+    const w = Math.min(1, Math.max(0.3, (hEnd - hClose) * 0.35)),
+      f = smooth(hEnd - w, hEnd, h) * 0.55;
+    return f > 0.002 ? { to: 'night', f } : null;
+  }
+  return null;
+}
+const blendPalette = (a, b, f) => {
+  const r = { ...a };
+  for (const k of ['sky', 'glow', 'g', 'lit', 'dark', 'star', 'spark', 'land', 'far', 'mist'])
+    if (a[k] !== undefined && b[k] !== undefined) r[k] = blend(a[k], b[k], f);
+  return r;
 };
 function uniforms(dt) {
   pctNow = wk() ? 0 : dayPct(hour());
   const b = PALETTES[st.time],
     te = THEMES[tNow],
-    t0 = () => tint(hourColours(b), SEASON, st.time, blend),
-    t = te?.colours ? { ...mood(b, pctNow, st.time), ...te.colours(st.time, pctNow) } : te?.tone ? te.tone(t0()) : t0(),
+    dl = daylightMix(),
+    tinted = (time) => tint(hourColours(PALETTES[time], time), SEASON, time, blend),
+    t0 = () => (dl ? blendPalette(tinted(st.time), tinted(dl.to), dl.f) : tinted(st.time)),
+    themePalette = (time) => ({ ...mood(PALETTES[time], pctNow, time), ...te.colours(time, pctNow) }),
+    t = te?.colours
+      ? dl
+        ? blendPalette(themePalette(st.time), themePalette(dl.to), dl.f)
+        : themePalette(st.time)
+      : te?.tone
+        ? te.tone(t0())
+        : t0(),
     up = clamp(pctNow / 5),
     dn = clamp(-pctNow / 5),
     U = E('up', up, dt, 1.4)[0],
     V = E('dn', dn, dt, 1.4)[0];
   const u = {
     uSeason: E('season', SEASON, dt, 1),
-    uSeasonStrength: E('seasonS', STRENGTH[st.time], dt)[0],
+    uSeasonStrength: E('seasonS', dl ? mix(STRENGTH[st.time], STRENGTH[dl.to], dl.f) : STRENGTH[st.time], dt)[0],
     uTheme: THEME_ON.length ? THEME_ON.map(soften) : [0],
     uVisitor: VISITOR_ON.length ? VISITOR_ON.map(soften) : [0],
     uThemeSum: Math.max(0, ...THEME_ON, ...VISITOR_ON),
@@ -910,6 +957,10 @@ function render(dt) {
     bell += dt / 6;
     if (bell > 1) bell = 0;
   }
+  if (closeBreath > 0) {
+    closeBreath += dt / 8;
+    if (closeBreath > 1) closeBreath = 0;
+  }
   E('wind', wk() ? 0.22 : 0.22 + 0.95 * u.uDown * u.uDown + 0.12 * u.uUp, dt);
   const horizon = HOR + ((d.weekendHorizon ?? HOR) - HOR) * k;
   if (gl) {
@@ -952,6 +1003,7 @@ function render(dt) {
         uNow: NX(),
         uDrop: k * 0.5,
         uBell: bell,
+        uClose: closeBreath,
         uSunk: E('sunk', smooth(0.02, -0.7, pctNow), dt, 2),
         uStrata: d.strata ? 1 : 0,
         uCut: PROFILE_CUT,
@@ -990,11 +1042,14 @@ function render(dt) {
       hor: P.hor,
       top: P.top,
       glow: P.glow,
+      glowLevel: P.g[0],
+      sunX: (u.uSun?.[0] ?? nx) * 1920,
       light: P.g[0] * (we ? 0.5 : 1),
       fade: Math.abs(2 * k - 1),
       atOnce: snap,
       santa: HT.december,
       snow: HT.snow,
+      snowCover: we ? 0 : (P.season?.[0] ?? SEASON[0]) * (1 - smooth(0.35, 0.8, P.up?.[0] ?? 0)),
       summer: SEASON[2],
       christmas: HT.christmas,
       growing: !!grow,
@@ -1043,8 +1098,9 @@ function extra(we, k, dt) {
       snow: HT.snow,
       B: 1920,
     };
+  const wet = smooth(0.27, 0.5, P.dn?.[0] ?? 0) * (1 - (P.sa?.[3] ?? (HT.snow ? 1 : 0)));
   const K = man.palette(
-    { hor: P.hor, top: P.top, land, glow: P.glow, wind: s.wind, santa: HT.december, summer: SEASON[2] },
+    { hor: P.hor, top: P.top, land, glow: P.glow, wind: s.wind, santa: HT.december, summer: SEASON[2], wet },
     0,
   );
   world.start({
@@ -1054,10 +1110,10 @@ function extra(we, k, dt) {
     K,
     wind: s.wind,
     glow: P.glow,
-    strength: clamp(P.g[0] * 0.75, 0.12, 1),
+    strength: clamp(P.g[0] * 0.75, 0.05, 1) * mix(0.22, 1, smooth(0.05, 0.55, P.g[0])),
     atOnce: snap,
     fade: (1 - k) * (k < 0.5 ? 1 : 0),
-    lightKey: [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join(''),
+    lightKey: [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join('') + '|' + Math.round(wet * 10),
   });
   let act = null;
   remembered.measure(groundY);
@@ -1115,8 +1171,10 @@ function go(o) {
     (o.time && o.time !== was.time) ||
     (o.view && o.view !== was.view) ||
     ('special' in o && o.special !== was.special)
-  )
+  ) {
     sequence.stop();
+    closeBreath = 0;
+  }
   findT = -9;
   if (o.time && o.time !== was.time && was.time === 'morning' && o.time === 'day' && st.view === 'weekday' && st.run)
     bell = 0.001;
@@ -1193,6 +1251,8 @@ function follow(everything = false) {
     vs = st.view !== v,
     ts = st.time !== current.sky;
   if (ts && st.time === 'morning' && current.sky === 'day' && !everything && st.run) bell = 0.001;
+  if (ts && st.time === 'day' && current.sky === 'evening' && !everything && st.run && v === 'weekday')
+    closeBreath = 0.001;
   if (vs || ts) sequence.stop();
   st.view = v;
   st.time = current.sky;

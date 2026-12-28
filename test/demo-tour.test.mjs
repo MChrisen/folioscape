@@ -64,7 +64,9 @@ test('the board itself can be read by the browser', () => {
 test('after a cut the clouds of the new hour are there at once, otherwise they rise slowly', () => {
   const at = (t, T, snap) => clusters(1.5, t, 0.88, T, 1, snap).uClouds.map((x) => +x.toFixed(3));
   at('day', 0, true);
-  const cut = at('evening', 0.03, true);
-  assert.deepEqual(at('evening', 0.06, false), cut);
+  const cut = at('evening', 0.03, true),
+    next = at('evening', 0.06, false);
+  /* small clouds drift ~0.00002 between T=0.03 and 0.06, which can cross a .xxx5 rounding boundary on some calendar dates */
+  assert.ok(next.every((v, i) => Math.abs(v - cut[i]) <= 0.002));
   assert.notDeepEqual(at('day', 0.09, false), at('day', 9, true));
 });

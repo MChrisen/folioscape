@@ -32,6 +32,17 @@ const shade = ({ c, K }, top) => {
   c.fill();
 };
 const lay = ({ c, K }, s, i) => V.at(s.x, s.y, s.turn, () => stone(c, K, s.w, s.h, i));
+/* rain darkens the granite ~22% and leaves a subtle cool wet sheen along the top rim */
+function wetStone({ c, K }, w, rimFn) {
+  if (w < 0.02) return;
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = css([0.04, 0.05, 0.08], 0.24 * w);
+  c.fillRect(-100, -30, 200, 150);
+  const sheen = bl(bl(K.hor, [0.76, 0.84, 0.94], 0.45), K.glow, 0.15);
+  rimFn(c, sheen, w);
+  c.restore();
+}
 /* snow lies on the upper side of the stones that nothing lies on */
 function snowOn({ c, K }, stones, snow) {
   if (snow < 0.02) return;
@@ -47,7 +58,7 @@ function snowOn({ c, K }, stones, snow) {
   c.restore();
 }
 /** Draws the cairn in the landscape. thing: the maker of props in world.js */
-export function cairn(thing, { count, x, y, alpha, snow, fog = 0 }) {
+export function cairn(thing, { count, x, y, alpha, snow, fog = 0, wet }) {
   if (count < 1) return;
   const { stones, top } = heapOf(count);
   thing('cairn', {
@@ -61,10 +72,24 @@ export function cairn(thing, { count, x, y, alpha, snow, fog = 0 }) {
     behind: true,
     clip: true,
     edge: 0.5 * (1 - 0.8 * fog),
-    key: `${count}|${snow.toFixed(1)}|${fog.toFixed(1)}`,
+    key: `${count}|${snow.toFixed(1)}|${fog.toFixed(1)}${wet !== undefined ? '|' + wet.toFixed(1) : ''}`,
     draw: (v) => {
+      const w = wet ?? v.K.wet ?? 0;
       shade(v, top);
       stones.forEach((s, i) => lay(v, s, i));
+      wetStone(v, w, (c, sheen, a) => {
+        c.strokeStyle = css(sheen, 0.28 * a);
+        c.lineWidth = 1.25;
+        for (const s of stones.slice(-26)) {
+          c.save();
+          c.translate(s.x, s.y);
+          c.rotate(s.turn);
+          c.beginPath();
+          c.ellipse(0, s.h * 0.08, s.w * 0.42, s.h * 0.4, 0, 0.22 * Math.PI, 0.78 * Math.PI);
+          c.stroke();
+          c.restore();
+        }
+      });
       haze(v, 0.2 + 0.5 * fog, fog);
       snowOn(v, stones, snow * 0.85 * (1 - 0.6 * fog));
     },
@@ -232,7 +257,7 @@ function carve({ c, K }, text, fontFamily) {
   });
   c.restore();
 }
-export function milestone(thing, { text, x, y, alpha, snow, fog = 0, fontFamily }) {
+export function milestone(thing, { text, x, y, alpha, snow, fog = 0, wet, fontFamily }) {
   thing('milestone', {
     w: 130,
     h: 66,
@@ -244,10 +269,25 @@ export function milestone(thing, { text, x, y, alpha, snow, fog = 0, fontFamily 
     behind: true,
     clip: true,
     edge: 0.55 * (1 - 0.8 * fog),
-    key: `${text}|${snow.toFixed(1)}|${fog.toFixed(1)}`,
+    key: `${text}|${snow.toFixed(1)}|${fog.toFixed(1)}${wet !== undefined ? '|' + wet.toFixed(1) : ''}`,
     draw: (v) => {
-      const { c, K } = v;
+      const { c, K } = v,
+        w = wet ?? K.wet ?? 0;
       boulder(v);
+      wetStone(v, w, (c, sheen, a) => {
+        c.save();
+        c.beginPath();
+        c.rect(-W, H * 0.62, W * 2, H);
+        c.clip();
+        const q = c.createLinearGradient(0, H, 0, H * 0.62);
+        q.addColorStop(0, css(sheen, 0.34 * a));
+        q.addColorStop(1, css(sheen, 0));
+        c.strokeStyle = q;
+        c.lineWidth = 3.2;
+        outline(c);
+        c.stroke();
+        c.restore();
+      });
       if (snow > 0.02) {
         c.save();
         outline(c);
