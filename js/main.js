@@ -109,9 +109,8 @@ const seasonNow = () => {
 const EVERY_FRAME = new URLSearchParams(location.search).get('hz') === '60';
 let fast = false,
   T = 0,
-  tour = null /* what the demo is playing: {what: 'day' or 'scale', t: seconds} */,
-  played =
-    null /* the hour the played day has come to. It stays there when it is over, until something else is chosen */,
+  tour = null /* what the demo is playing: {clip: its number, t: seconds into it} */,
+  played = null /* the hour of the clip. It stays there when the day is over, until something else is chosen */,
   week = WEEKS - 1,
   grow = null,
   cross = 0,
@@ -311,12 +310,16 @@ function paint(wait = 0) {
   signs();
   press();
 }
+const ENDS = [
+  ['worst', -8],
+  ['best', 8],
+];
 function press() {
   $('res').disabled = wk();
   $('res').value = st.result;
   $('resv').textContent = P1(st.result);
-  $('playDay').setAttribute('aria-pressed', tour?.what === 'day');
-  $('playScale').setAttribute('aria-pressed', tour?.what === 'scale');
+  $('playDay').setAttribute('aria-pressed', tour !== null);
+  for (const [b, x] of ENDS) $(b).setAttribute('aria-pressed', !LIVE && !wk() && st.result === x);
   $('res').setAttribute('aria-valuetext', P1(st.result));
   for (const b of ['bS', 'bR', 'bG', 'bGR', 'bGG'].flatMap((i) => [...$(i).children]))
     b.setAttribute(
@@ -768,10 +771,7 @@ function specialDay(dt) {
               d: pctNow,
               low,
               record,
-              calm:
-                long && tour?.what !== 'scale' && !todays.visitors.length && !HOLD.every((x) => x.without)
-                  ? ah - al
-                  : 9,
+              calm: long && !todays.visitors.length && !HOLD.every((x) => x.without) ? ah - al : 9,
               now: ruleNow,
               night: night(),
               christmas: HT.christmas,
@@ -1032,7 +1032,12 @@ function extra(we, k, dt) {
   remembered.measure(groundY);
   if (!we && !wk()) {
     if (snap) act = sequence.still(s, world.thing);
-    else if (st.run && tour === null && outfitNr === nr && (settings.get().antics || sequence.active()))
+    else if (
+      st.run &&
+      (tour === null || sequence.active()) &&
+      outfitNr === nr &&
+      (settings.get().antics || sequence.active())
+    )
       act = sequence.step(dt, s, world.thing, te?.sequences || [], remembered.notNow(nx));
     remembered.drawStones(world.thing, {
       landY: groundY,
@@ -1068,7 +1073,8 @@ function go(o) {
     if (!('special' in o)) o = { special: '', ...o };
     DATE ??= null;
   }
-  tour = played = null;
+  endTour();
+  played = null;
   clearTimeout(back);
   if (canLive()) back = setTimeout(live, 6e5);
   const was = { ...st };
@@ -1107,7 +1113,8 @@ function go(o) {
 function live() {
   if (!canLive()) return;
   clearTimeout(back);
-  tour = played = null;
+  endTour();
+  played = null;
   LIVE = true;
   st.special = '';
   st.season = '';
@@ -1352,63 +1359,60 @@ for (const q of [...sequence.SEQUENCES, ...ANTICS]) {
   };
   $('bP').append(b);
 }
-/* the demo plays an ordinary day, or the whole scale. The numbers are only set now and then, so each of them can be read */
-const PAUSE = 2;
-function start(what) {
+/* the demo plays an ordinary day as clips, each from another hour. The picture is dark for a moment between two of them */
+const DARK = 0.45;
+function endTour() {
+  tour = null;
+  $('frame').classList.remove('cut');
+}
+/* the board as it is in a clip, at once */
+function clip(n) {
+  const c = play.CLIPS[n];
+  sequence.stop();
+  played = c.h;
+  st.time = play.partOf(c.h);
+  st.result = Math.round(play.typicalDay(c.h) * 10) / 10;
+  setCurve();
+  upDay();
+  paint();
+  if (c.antic) sequence.play(c.antic, c.from);
+  /* drawn twice: the clouds make room for the text under the clock, and that is only known after the first time */
+  one();
+  snap = true;
+}
+function playDay() {
   if (!st.run) $('pause').click();
-  const stop = tour?.what === what;
-  if (stop) {
-    tour = null;
+  if (tour) {
+    endTour();
     return press();
   }
-  if (what === 'day') {
-    go({ view: 'weekday', special: '', time: play.partOf(play.hourAfter(0)) });
-    played = play.hourAfter(0);
-    setCurve();
-    upDay();
-    paint();
-  } else go({ view: 'weekday', special: '', time: 'day', result: play.SCALE[0] });
-  tour = { what, t: 0, set: 0 };
-  press();
+  go({ view: 'weekday', special: '' });
+  tour = { clip: 0, t: 0 };
+  clip(0);
 }
-$('playDay').onclick = () => start('day');
-$('playScale').onclick = () => start('scale');
-function write() {
-  writeClock();
-  for (const o of odos) o.set();
-  signs();
-  press();
-}
+$('playDay').onclick = playDay;
 function step(dt) {
   tour.t += dt;
-  if (tour.what === 'day') {
-    played = play.hourAfter(tour.t);
-    const part = play.partOf(played),
-      turned = part !== st.time;
-    if (turned) {
-      if (part === 'day') bell = 0.001;
-      st.time = part;
-    }
-    upDay();
-    st.result = Math.round(dayPct(played) * 10) / 10;
-    const over = tour.t >= play.DAY_LENGTH;
-    if (over) tour = null;
-    if (over || turned || tour.t - tour.set >= PAUSE) {
-      if (tour) tour.set = tour.t;
-      write();
-    }
-    return;
+  const { s } = play.CLIPS[tour.clip];
+  /* the last one goes on: he dances for as long as he likes */
+  if (tour.clip === play.CLIPS.length - 1) {
+    if (tour.t < s) return;
+    endTour();
+    return press();
   }
-  const { result, stop } = play.scaleAfter(tour.t),
-    arrived = stop !== null && stop !== tour.stop;
-  if (arrived) tour.stop = stop;
-  if (st.result !== result) {
-    st.result = result;
-    setCurve();
-    upDay();
-  }
-  if (tour.t >= play.SCALE_LENGTH) tour = null;
-  if (arrived || !tour) write();
+  $('frame').classList.toggle('cut', tour.t > s - DARK);
+  if (tour.t < s) return;
+  tour = { clip: tour.clip + 1, t: 0 };
+  $('frame').classList.remove('cut');
+  clip(tour.clip);
+}
+/* the two ends of the scale */
+for (const [b, x] of ENDS) {
+  $(b).textContent = percent(x, 0);
+  $(b).onclick = () => {
+    sequence.stop();
+    go({ view: 'weekday', special: '', result: x, ...(night() ? { time: 'day' } : {}) });
+  };
 }
 $('grow').onclick = () => {
   if (!st.run) $('pause').click();
@@ -1493,7 +1497,7 @@ fit();
 wall.setup({ live: () => LIVE, fit, canvas });
 /* prices that tick */
 function tick() {
-  if (LIVE || !st.run || wk() || tour !== null || document.hidden) return;
+  if (LIVE || !st.run || wk() || document.hidden) return;
   const f = { night: 0.02, morning: 0.035, day: 0.06, evening: 0.035 }[st.time];
   for (let n = (1 + Math.random() * 2) | 0; n--;) {
     const i = (Math.random() * NH) | 0;
@@ -1603,7 +1607,7 @@ if (!st.run) {
   document.fonts?.ready.then(one);
 }
 /* the demo on the web begins by itself with an ordinary day */
-if (!SERVER && plain && st.run) start('day');
+if (!SERVER && plain && st.run) playDay();
 requestAnimationFrame(frame);
 // for testing: demo.go({view:'weekend',time:'evening'}), demo.go({result:-5}), demo.skip() jumps to the end of the growth
 window.demo = {
@@ -1614,6 +1618,7 @@ window.demo = {
   isLive: () => LIVE,
   now: () => current,
   sequence,
+  clip,
   themes: { on: THEME_ON, visiting: VISITOR_ON },
   skip() {
     grow = null;

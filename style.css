@@ -249,6 +249,13 @@ main {
   margin: 0 auto;
   padding: 16px;
 }
+/* between two clips of the day */
+#frame {
+  transition: opacity 0.4s;
+}
+#frame.cut {
+  opacity: 0;
+}
 #ctl {
   display: flex;
   flex-wrap: wrap;
@@ -392,10 +399,21 @@ body.fill #frame {
   flex-wrap: nowrap;
   align-items: center;
   gap: 12px;
-  flex: 1 1 380px;
+  flex: 1 1 560px;
 }
 #dr label {
   font-weight: 500;
+}
+#dr button {
+  padding: 0 12px;
+}
+@media (max-width: 560px) {
+  #dr {
+    flex-wrap: wrap;
+  }
+  #dr label {
+    flex: 1 0 100%;
+  }
 }
 #res {
   flex: 1 1 60px;

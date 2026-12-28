@@ -12,9 +12,9 @@ Right in your browser, with nothing to install. Play a day, change the weather o
 
 [Quick start](#quick-start) · [Features](#features) · [Guide](docs/guide.md) · [Raspberry Pi](docs/raspberry-pi.md) · [Make your own theme](docs/development.md#themes)
 
-<a href="https://mchrisen.github.io/folioscape/"><img src="docs/images/a-day.webp" width="100%" alt="A trading day on the board: the man wakes by the fire at night, walks along the price curve through a grey morning and sits down in the evening sun"></a>
+<a href="https://mchrisen.github.io/folioscape/"><img src="docs/images/a-day.webp" width="100%" alt="Five moments of a trading day: the man asleep by the fire at night, coffee at sunrise, a grey morning, a chase after his hat at midday and a dance by the gramophone at sunset"></a>
 
-<sub>An ordinary trading day in half a minute, from the night before the open until after the close. Every picture on this page is the real board, with an invented portfolio and invented prices.</sub>
+<sub>Moments from an ordinary trading day, at the pace you see them on the wall. Every picture on this page is the real board, with an invented portfolio and invented prices.</sub>
 
 </div>
 
@@ -32,9 +32,10 @@ Portfolio apps want your attention: red and green, blinking prices, one more thi
 
 The scale is the same every day, so you learn to read it. A quiet −1.5% is a grey sky over a lake. At −3.5% there is thunder. At +5% the fields are in flower.
 
-<img src="docs/images/the-scale.webp" width="100%" alt="The board stopping at eight results from minus 8 to plus 8 percent, from a waterspout and thunder through grey skies to a blue sky and fields of flowers">
-
-<sub>The whole scale, from −8% to +8%.</sub>
+<p align="center">
+<img src="docs/images/minus-8.webp" width="49%" alt="A day at minus 8 percent: a waterspout over a dark lake, and the man leaning into the rain with his umbrella">
+<img src="docs/images/plus-8.webp" width="49%" alt="A day at plus 8 percent: fields of flowers under a towering cloud, and the man cheering on the hill">
+</p>
 
 <img src="docs/images/weather.webp" width="100%" alt="Six landscapes: a waterspout at minus 7 percent, a storm at minus 3.5, grey sky at minus 1.5, blue sky at plus 1.5, green meadows at plus 3 and fields of flowers at plus 5">
 

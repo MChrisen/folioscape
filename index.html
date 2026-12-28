@@ -11,10 +11,10 @@
 <div id="frame"><div id="stage"><canvas id="gl" width="1920" height="1080"></canvas><svg id="sv" viewBox="0 0 1920 1080" aria-hidden="true"></svg><div id="ui"></div></div></div>
 <main>
 <div id="ctl">
-<div class="r"><button id="live" aria-pressed="false" hidden data-t="demo.now">Right now</button><button id="playDay" class="play" aria-pressed="false" data-t="demo.playDay">Play a day</button><button id="playScale" class="play" aria-pressed="false" data-t="demo.playScale">From −8% to +8%</button></div>
+<div class="r"><button id="live" aria-pressed="false" hidden data-t="demo.now">Right now</button><button id="playDay" class="play" aria-pressed="false" data-t="demo.playDay">Play a day</button></div>
 <div class="r" role="group" aria-label="View" data-t-label="demo.view" id="bV"></div>
 <div class="r" role="group" aria-label="Sky" data-t-label="demo.sky" id="bT"></div>
-<div class="r" id="dr"><label for="res" data-t="demo.result">The day’s result</label><input type="range" id="res" min="-8" max="8" step="0.1" value="0.7"><output id="resv" for="res"></output></div>
+<div class="r" id="dr"><label for="res" data-t="demo.result">The day’s result</label><button id="worst" aria-pressed="false">−8%</button><input type="range" id="res" min="-8" max="8" step="0.1" value="0.7"><button id="best" aria-pressed="false">+8%</button><output id="resv" for="res"></output></div>
 <div class="r"><button id="full" data-t="demo.full">Full screen</button><button id="settings" aria-keyshortcuts="i" data-t="settings">Settings</button><button id="more" aria-expanded="false" aria-controls="extra" data-t="demo.more">More to try</button></div>
 <div id="extra" hidden>
 <div class="r" id="tabs"><button aria-expanded="false" aria-controls="gA" data-t="demo.season">Seasons</button><button aria-expanded="false" aria-controls="gS" data-t="demo.special">Special days</button><button aria-expanded="false" aria-controls="gR" data-t="demo.earnings">Earnings days</button><button aria-expanded="false" aria-controls="gG" data-t="demo.up">Stocks up 5% or more</button><button aria-expanded="false" aria-controls="gP" data-t="demo.antics">The man gets an idea</button><button aria-expanded="false" aria-controls="gW" data-t="demo.memory">A world that remembers</button><button aria-expanded="false" aria-controls="gB" data-t="demo.board">The board</button></div>

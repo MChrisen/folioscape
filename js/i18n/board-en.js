@@ -144,7 +144,6 @@ export default {
   'demo.earnings': 'Earnings days',
   'demo.up': 'Stocks up 5% or more',
   'demo.playDay': 'Play a day',
-  'demo.playScale': 'From −8% to +8%',
   'demo.more': 'More to try',
   'demo.own': 'A world of its own',
   'demo.ownVisitor': 'A visitor of its own',

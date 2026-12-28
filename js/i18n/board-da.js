@@ -144,7 +144,6 @@ export default {
   'demo.earnings': 'Regnskabsdage',
   'demo.up': 'Aktier, der stiger mindst 5 %',
   'demo.playDay': 'Afspil en dag',
-  'demo.playScale': 'Fra −8 % til +8 %',
   'demo.more': 'Prøv mere',
   'demo.own': 'Med egen verden',
   'demo.ownVisitor': 'Med egen gæst',

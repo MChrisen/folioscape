@@ -1,15 +1,19 @@
-// Run: node --test test/demo-tour.test.mjs. What the demo plays: an ordinary day and the whole scale, and what a visitor meets first
+// Run: node --test test/demo-tour.test.mjs. What the demo plays, and what a visitor meets first
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { page } from './fake-page.mjs';
-import { typicalDay, hourAfter, partOf, scaleAfter, DAY_LENGTH, SCALE, SCALE_LENGTH, STOP } from '../js/demo-tour.js';
+import { typicalDay, partOf, CLIPS } from '../js/demo-tour.js';
 page({});
 /* the demo has no server */ delete document.documentElement.dataset.server;
 const D = await import('../js/data.js'),
-  settings = await import('../js/settings.js');
+  settings = await import('../js/settings.js'),
+  { SEQUENCES } = await import('../js/sequences.js'),
+  { clusters } = await import('../js/cumulus.js');
 
-test('the ordinary day stays ordinary, and runs from night to evening without a jump', () => {
+test('the ordinary day stays ordinary, and has no jumps', () => {
   let was = typicalDay(3);
   for (let h = 3; h <= 26; h += 0.05) {
     const x = typicalDay(h);
@@ -17,29 +21,21 @@ test('the ordinary day stays ordinary, and runs from night to evening without a 
     assert.ok(Math.abs(x - was) < 0.1, 'smooth at ' + h);
     was = x;
   }
-  const parts = [];
-  let before = 0;
-  for (let s = 0; s <= DAY_LENGTH; s += 0.1) {
-    const h = hourAfter(s);
-    assert.ok(h > before, 'the clock only goes forwards');
-    before = h;
-    if (parts.at(-1) !== partOf(h)) parts.push(partOf(h));
-  }
-  assert.deepEqual(parts, ['night', 'morning', 'day', 'evening']);
 });
-test('the scale goes from -8 to +8 and stands still at every stop', () => {
-  assert.equal(SCALE[0], -8);
-  assert.equal(SCALE.at(-1), 8);
-  const stops = new Map();
-  let was = -8;
-  for (let s = 0; s <= SCALE_LENGTH; s += 0.05) {
-    const { result, stop } = scaleAfter(s);
-    assert.ok(result >= was - 1e-9);
-    was = result;
-    if (stop !== null) stops.set(SCALE[stop], (stops.get(SCALE[stop]) || 0) + 0.05);
+test('the clips go through the day, long enough to be seen, and the man does something in two of them', () => {
+  assert.deepEqual(
+    CLIPS.map((c) => partOf(c.h)),
+    ['night', 'morning', 'day', 'day', 'evening'],
+  );
+  for (const [i, c] of CLIPS.entries()) {
+    assert.ok(c.s >= 4 && (!i || c.h > CLIPS[i - 1].h));
+    if (c.antic)
+      assert.ok(
+        SEQUENCES.some((q) => q.id === c.antic && q.time > c.from + c.s),
+        c.antic,
+      );
   }
-  assert.deepEqual([...stops.keys()], SCALE);
-  for (const [r, s] of stops) assert.ok(s > STOP - 0.2, 'time to read ' + r);
+  assert.equal(CLIPS.filter((c) => c.antic).length, 2);
 });
 test('the stocks of a played day add up to the portfolio', () => {
   D.setWholeDay(typicalDay);
@@ -52,10 +48,23 @@ test('a visitor meets few choices, and the rest is one button away', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'),
     [first, more] = html.split('<div id="extra" hidden>');
   assert.ok(more, 'the rest is hidden at first');
-  assert.ok((first.match(/<button/g) || []).length <= 7);
+  assert.ok((first.match(/<button/g) || []).length <= 9);
   for (const [, id] of more.matchAll(/aria-controls="(\w+)"/g)) assert.ok(more.includes(`id="${id}"`), id);
 });
 test('the demo is in English and in dollars, also for a visitor from Denmark', () => {
   const { language, base, timeZone, hour12 } = settings.get();
   assert.deepEqual([language, base, timeZone, hour12], ['en', 'USD', 'America/New_York', true]);
+});
+test('the board itself can be read by the browser', () => {
+  /* no other test loads main.js, because it needs a graphics card */
+  execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../js/main.js', import.meta.url))], {
+    stdio: 'pipe',
+  });
+});
+test('after a cut the clouds of the new hour are there at once, otherwise they rise slowly', () => {
+  const at = (t, T, snap) => clusters(1.5, t, 0.88, T, 1, snap).uClouds.map((x) => +x.toFixed(3));
+  at('day', 0, true);
+  const cut = at('evening', 0.03, true);
+  assert.deepEqual(at('evening', 0.06, false), cut);
+  assert.notDeepEqual(at('day', 0.09, false), at('day', 9, true));
 });

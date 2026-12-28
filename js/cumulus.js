@@ -197,7 +197,10 @@ export function clusters(d, t, sun, T, rows = 0, snap = false) {
     B = [],
     dt = clamp(T - sT, 0, 0.1);
   sT = T;
-  if (sNow === null) sNow = t;
+  if (sNow === null || snap) {
+    sNow = t;
+    sF = 1;
+  }
   if (t !== sNow) {
     sF = Math.max(0, sF - dt / 1.8);
     if (sF <= 0) sNow = t;

@@ -74,4 +74,4 @@ Set these as environment variables.
 
 ## Try any moment
 
-Without a portfolio, the buttons under the board play an ordinary day or the whole scale, and change the time of day and the result. Seasons, themes and rare events are under **More to try**. The same can be done from the address, for example `?time=evening&result=5&lang=en`.
+Without a portfolio, the buttons under the board play an ordinary day in short clips, and change the time of day and the result. Seasons, themes and rare events are under **More to try**. The same can be done from the address, for example `?time=evening&result=5&lang=en`.
