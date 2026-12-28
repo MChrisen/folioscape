@@ -6,9 +6,13 @@
 
 The day's price curve is the land. The weather is your result.<br>You can tell how the day is going from across the room, without reading a number.
 
+### [▶ Try the live demo](https://mchrisen.github.io/folioscape/)
+
+Right in your browser, with nothing to install. Pick the weather, the season or an earnings day.
+
 [Quick start](#quick-start) · [Features](#features) · [Guide](docs/guide.md) · [Raspberry Pi](docs/raspberry-pi.md) · [Make your own theme](docs/development.md#themes)
 
-<img src="docs/images/a-day.webp" width="100%" alt="The board going from a storm with a waterspout at minus 8 percent, through grey skies, to a blue sky and fields of flowers at plus 6 percent">
+<a href="https://mchrisen.github.io/folioscape/"><img src="docs/images/a-day.webp" width="100%" alt="The board going from a storm with a waterspout at minus 8 percent, through grey skies, to a blue sky and fields of flowers at plus 6 percent"></a>
 
 <sub>From −8% to +6% in a few seconds. Every picture on this page is the real board, with an invented portfolio and invented prices.</sub>
 
