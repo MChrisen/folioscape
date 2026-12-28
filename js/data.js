@@ -18,6 +18,7 @@ import { hasTrades } from './portfolio/validate.js';
 import { tradeDate, previousDay, useMarket } from './time.js';
 import { marketOf } from './markets.js';
 import * as memory from './memory.js';
+import * as wall from './screen.js';
 const market = new Market(),
   address = new URLSearchParams(location.search);
 /* without the settings a board would come up in another language and currency, and stay there */
@@ -265,7 +266,7 @@ if (!address.has('shot')) {
   listen(
     () => {
       if (document.body.classList.contains('settings-open')) window.newPortfolio = true;
-      else location.reload();
+      else wall.restart();
     },
     () => loaded,
   );

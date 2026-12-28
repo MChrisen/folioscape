@@ -34,7 +34,7 @@ export class Odo {
           const i = document.createElement('i');
           i.textContent = STR;
           e.append(i);
-          const o = { i, p: +c, g: 0, w: 0 };
+          const o = { i, p: +c, g: 0, w: 0, a: false };
           this.ds.push(o);
           this.put(o);
         } else e.textContent = c;
@@ -58,6 +58,10 @@ export class Odo {
         if (now) {
           o.p = o.g;
           o.w = 0;
+          if (o.a) {
+            o.i.style.willChange = '';
+            o.a = false;
+          }
           this.put(o);
         }
       } else if (this.ch[j].textContent !== c) this.ch[j].textContent = c;
@@ -76,7 +80,15 @@ export class Odo {
           o.p = o.g;
           this.put(o);
         }
+        if (o.a) {
+          o.i.style.willChange = '';
+          o.a = false;
+        }
         return;
+      }
+      if (!o.a) {
+        o.i.style.willChange = 'transform';
+        o.a = true;
       }
       const k = quick ? 420 : 130 * Math.pow(0.62, L - 1 - j) + 5;
       o.w += (e * k - o.w * 2 * Math.sqrt(k) * 0.84) * dt;

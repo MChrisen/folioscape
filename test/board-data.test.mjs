@@ -1,7 +1,7 @@
 // Run: node --test test/board-data.test.mjs. The numbers of the real board (js/data.js) against a server in memory: two companies with the same ticker, and one whose prices have not come yet
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { page, asked, lines } from './fake-page.mjs';
+import { page, asked, lines, until } from './fake-page.mjs';
 import { trade, flat } from './helpers.mjs';
 const T = (sym, name) => trade({ isin: 'SYM:' + sym, sym, name, price: 100, currency: 'EUR', feeCurrency: 'EUR' }),
   state = {
@@ -16,6 +16,7 @@ const T = (sym, name) => trade({ isin: 'SYM:' + sym, sym, name, price: 100, curr
   };
 let answers = 0;
 page({
+  'GET /': {},
   'GET settings': { settings: { base: 'EUR', language: 'en', auto: { base: 'EUR' } }, pin: false },
   'GET portfolio': () =>
     ++answers < 2
@@ -57,9 +58,11 @@ test('two companies with the same ticker: each has its own report day, movement 
   assert.ok(D.sinceClose(id('Sanofi'), 12, 20) !== undefined);
   assert.equal(D.HOLD.find((h) => h.t === 'NEW').without, true, 'no number is invented for the one without a price');
 });
-test('a portfolio saved while the line was down redraws the board, the same one does not', () => {
+test('a portfolio saved while the line was down redraws the board, the same one does not', async () => {
   lines[0].say('saved', 'v1');
+  await new Promise((r) => setTimeout(r, 30));
   assert.ok(!asked.includes('reload'));
   lines[0].say('saved', 'v2');
+  await until(() => asked.includes('reload'));
   assert.ok(asked.includes('reload'));
 });

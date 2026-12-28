@@ -66,7 +66,7 @@ import { clusters } from './cumulus.js';
 import * as special from './special.js';
 import * as world from './world.js';
 import * as sequence from './sequence.js';
-import { THEMES, OWN, bindPlate, prepare, withGeneral } from './themes/index.js';
+import { THEMES, OWN, bindPlate, withGeneral } from './themes/index.js';
 import * as general from './themes/general.js';
 import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
@@ -99,11 +99,15 @@ const boardDate = () =>
         : st.season
           ? '2026-' + SAMPLE_DATES[st.season]
           : DATE || localTime(feed.clock()).date;
-let HT = festive(boardDate()),
-  SEASON = weights(boardDate());
+let seasonDate = boardDate(),
+  HT = festive(seasonDate),
+  SEASON = weights(seasonDate);
 const seasonNow = () => {
-  HT = festive(boardDate());
-  SEASON = weights(boardDate());
+  const b = boardDate();
+  if (b === seasonDate) return;
+  seasonDate = b;
+  HT = festive(b);
+  SEASON = weights(b);
 };
 /* ---- state ---- */
 const EVERY_FRAME = new URLSearchParams(location.search).get('hz') === '60';
@@ -205,12 +209,25 @@ const DAY_T = new Float32Array(N * 6),
     CREST[k] = END[k] > 0 ? 1 : 0;
   }
 }
+let dayVer = 0,
+  dayUploaded = false;
 const upDay = () => {
   const k = Math.round(tOf(hour()) * (N - 1)),
-    v = dayPct(hour());
-  const L = day.land || day.port;
-  for (let i = 0; i < N; i++) DAY_T[5 * N + i] = i < k ? L[i] : v;
+    v = dayPct(hour()),
+    L = day.land || day.port;
+  let changed = !dayUploaded;
+  for (let i = 0; i < N; i++) {
+    const nv = i < k ? L[i] : v;
+    if (DAY_T[5 * N + i] !== nv) {
+      DAY_T[5 * N + i] = nv;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
   setTex(DAY_T);
+  dayUploaded = true;
+  dayVer++;
+  return true;
 };
 /* ---- numbers ---- */
 const STEP = rollingStep(Math.max(at(WEEKS - 1).total, at(WEEKS - 1).cost)),
@@ -631,6 +648,8 @@ const underfoot = (x) => {
 /* the edges of the soil layers: i 0 is the bottom one. The answer is the screen's y in pixels */
 const CUT = [0];
 SHARE.forEach((s) => CUT.push(CUT.at(-1) + s));
+const PROFILE_CUT = CUT.slice();
+while (PROFILE_CUT.length < 9) PROFILE_CUT.push(2);
 const groundY = (x) => 1080 * (1 - HOR - coast(clamp(x / 1920))),
   layerY = (x, i) => {
     const X = x / 1920,
@@ -846,6 +865,8 @@ function specialDay(dt) {
 }
 /* how much of our own landscape there is: an earnings day is another place */
 const own = () => 1 - soften(Math.max(0, ...THEME_ON));
+let profVer = -1,
+  profForest = NaN;
 function render(dt) {
   themeStep(dt);
   remembered.update({
@@ -889,54 +910,61 @@ function render(dt) {
   }
   E('wind', wk() ? 0.22 : 0.22 + 0.95 * u.uDown * u.uDown + 0.12 * u.uUp, dt);
   const horizon = HOR + ((d.weekendHorizon ?? HOR) - HOR) * k;
-  let cut = [0];
-  SHARE.forEach((s) => cut.push(cut.at(-1) + s));
-  while (cut.length < 9) cut.push(2);
-  gl.disable(gl.BLEND);
-  if (k < 1) sky.drawProfile({ ...u, uCut: cut });
-  sky.drawSky({
-    ...u,
-    uH: horizon,
-    uCumulusFade:
-      (1 - smooth(0, 0.1, k)) /* the weekend's sky is this one, slightly displaced: a cloud would be seen twice */ *
-      (1 -
-        THEMES.reduce(
-          (s, q, i) => (q.withoutClouds ? Math.max(s, smooth(0, 0.38, THEME_ON[i])) : s),
-          0,
-        )) /* the cloud plates are recalculated slowly, so they are faded out here before the theme's own landscape emerges */,
-    atOnce: snap,
-    tempo: fast || EVERY_FRAME ? 1 : 2,
-    cumulus: clouds(u),
-  });
-  if (k > 0) {
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    d.weekendDraw(ctx(), { ...u, uH: horizon }, 1, dt);
-  }
-  if (k < 1) {
-    /* the coast is on top and is faded out as one surface, so you never see things through each other */
-    gl[k > 0 ? 'enable' : 'disable'](gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    sky.drawCoast({
+  if (gl) {
+    gl.disable(gl.BLEND);
+    if (k < 1) {
+      const forest = u.uForest ?? 1;
+      if (profVer !== dayVer || Math.abs(forest - profForest) > 1e-4) {
+        sky.drawProfile({ uCut: PROFILE_CUT, uForest: forest });
+        profVer = dayVer;
+        profForest = forest;
+      }
+    }
+    sky.drawSky({
       ...u,
       uH: horizon,
-      uNow: NX(),
-      uDrop: k * 0.5,
-      uBell: bell,
-      uSunk: E('sunk', smooth(0.02, -0.7, pctNow), dt, 2),
-      uStrata: d.strata ? 1 : 0,
-      uCut: cut,
-      uFade: 1 - k,
-      uMan: [MX(), ground(MX())],
-      uWind: P.wind[0],
+      uCumulusFade:
+        (1 - smooth(0, 0.1, k)) /* the weekend's sky is this one, slightly displaced: a cloud would be seen twice */ *
+        (1 -
+          THEMES.reduce(
+            (s, q, i) => (q.withoutClouds ? Math.max(s, smooth(0, 0.38, THEME_ON[i])) : s),
+            0,
+          )) /* the cloud plates are recalculated slowly, so they are faded out here before the theme's own landscape emerges */,
+      atOnce: snap,
+      sync: !st.run,
+      tempo: fast || EVERY_FRAME ? 1 : 2,
+      cumulus: clouds(u),
     });
-    d.weekdayDraw?.(ctx(), u, 1 - k, { horizon, drop: k * 0.5, now });
-    remembered.drawGrove({ ...u, uH: horizon }, (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5), (1 - k) * own(), {
-      x: campX,
-      on: camped,
-    });
+    if (k > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      d.weekendDraw(ctx(), { ...u, uH: horizon }, 1, dt);
+    }
+    if (k < 1) {
+      /* the coast is on top and is faded out as one surface, so you never see things through each other */
+      gl[k > 0 ? 'enable' : 'disable'](gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      sky.drawCoast({
+        ...u,
+        uH: horizon,
+        uNow: NX(),
+        uDrop: k * 0.5,
+        uBell: bell,
+        uSunk: E('sunk', smooth(0.02, -0.7, pctNow), dt, 2),
+        uStrata: d.strata ? 1 : 0,
+        uCut: PROFILE_CUT,
+        uFade: 1 - k,
+        uMan: [MX(), ground(MX())],
+        uWind: P.wind[0],
+      });
+      d.weekdayDraw?.(ctx(), u, 1 - k, { horizon, drop: k * 0.5, now });
+      remembered.drawGrove({ ...u, uH: horizon }, (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5), (1 - k) * own(), {
+        x: campX,
+        on: camped,
+      });
+    }
+    gl.disable(gl.BLEND);
   }
-  gl.disable(gl.BLEND);
   /* the man: on weekdays at right now, at the weekend out on the edge of today */
   {
     const we = k >= 0.5,
@@ -1008,8 +1036,9 @@ function extra(we, k, dt) {
       visitor: THEMES.filter((_, i) => VISITOR_ON[i] > 0.02)
         .map((t) => t.id)
         .join(),
-      christmas: HT.snow || HT.december,
+      christmas: HT.christmas || HT.december,
       december: HT.december,
+      snow: HT.snow,
       B: 1920,
     };
   const K = man.palette(
@@ -1090,6 +1119,7 @@ function go(o) {
   if (o.time && o.time !== was.time && was.time === 'morning' && o.time === 'day' && st.view === 'weekday' && st.run)
     bell = 0.001;
   if (o.time || o.view || 'result' in o || 'special' in o || 'season' in o) {
+    invalidateCurve();
     setCurve();
     upDay();
   }
@@ -1135,7 +1165,18 @@ function writeClock() {
 /* follows the clock and the latest prices. When it becomes a new trading day, the whole board is fetched again, so the history is new too */
 let firstDay = '',
   lastClock = 0,
-  newPrices = false;
+  newPrices = false,
+  lastSnap = undefined,
+  lastCurveDay = '',
+  lastCurveK = -1,
+  lastCurveTrade = null,
+  lastUpK = -1,
+  lastDrift = '';
+const invalidateCurve = () => {
+  lastSnap = undefined;
+  lastCurveTrade = null;
+  lastUpK = -1;
+};
 /* prices the page did not have when it was drawn: the first ones for a stock, or fresher closes. In the weekend and while waiting the page starts over with them */
 if (SERVER) hear('prices', () => (newPrices = true));
 function follow(everything = false) {
@@ -1145,6 +1186,7 @@ function follow(everything = false) {
   if (current.day !== firstDay) return void wall.restart();
   if (newPrices && (WAITING || !current.trade) && !document.body.classList.contains('settings-open'))
     wall.restart(true);
+  if (document.hidden && !everything) return;
   const v = current.trade && NH ? 'weekday' : 'weekend',
     vs = st.view !== v,
     ts = st.time !== current.sky;
@@ -1153,8 +1195,28 @@ function follow(everything = false) {
   st.view = v;
   st.time = current.sky;
   seasonNow();
-  setCurve();
-  upDay();
+  const snapNow = feed.latest(),
+    h = hour(),
+    kFloor = Math.min(N - 1, Math.max(0, Math.floor(tOf(h) * (N - 1)))),
+    kRound = Math.round(tOf(h) * (N - 1)),
+    curveChanged =
+      everything ||
+      snapNow !== lastSnap ||
+      (snapNow?.fetched ?? 0) !== (lastSnap?.fetched ?? 0) ||
+      current.day !== lastCurveDay ||
+      current.trade !== lastCurveTrade ||
+      (current.trade && kFloor !== lastCurveK);
+  if (curveChanged) {
+    setCurve();
+    lastSnap = snapNow;
+    lastCurveDay = current.day;
+    lastCurveK = kFloor;
+    lastCurveTrade = current.trade;
+  }
+  if (curveChanged || kRound !== lastUpK) {
+    upDay();
+    lastUpK = kRound;
+  }
   if (vs && st.run) grow = wk() && !(everything && wall.quiet) ? { t: -0.5, d: 5, slow: false } : null;
   const clock = feed.clock(),
     again = lastClock && wk() && NH && st.run && !grow && !vs && replayDue(lastClock, clock);
@@ -1164,13 +1226,19 @@ function follow(everything = false) {
   if (vs || everything || again) paint(vs ? 700 : 0);
   else {
     writeClock();
-    for (const o of odos) o.set();
-    signs();
+    if (curveChanged || ts) {
+      for (const o of odos) o.set();
+      signs();
+    }
   }
   if (everything) press();
   if (!st.run) one();
-  const [x, y] = wall.drift(feed.clock());
-  ui.style.transform = sv.style.transform = `translate(${x}px,${y}px)`;
+  const [x, y] = wall.drift(feed.clock()),
+    tr = `translate(${x}px,${y}px)`;
+  if (tr !== lastDrift) {
+    lastDrift = tr;
+    ui.style.transform = sv.style.transform = tr;
+  }
 }
 setInterval(() => follow(), 1000);
 feed.listen(() => {
@@ -1218,7 +1286,7 @@ if (!SERVER) {
       if (l === lang()) return;
       try {
         await settings.save({ language: l });
-        location.reload();
+        wall.restart();
       } catch {
         /* no storage in this browser: the address remembers it */ const u = new URL(location.href);
         u.searchParams.set('lang', l);
@@ -1319,7 +1387,7 @@ for (const [id, prefix] of [
           THEME_ON.push(0);
           VISITOR_ON.push(0);
         }
-        sky.build();
+        if (gl) sky.build();
       }
       toggle(b.dataset.v);
     };
@@ -1372,6 +1440,7 @@ function clip(n) {
   played = c.h;
   st.time = play.partOf(c.h);
   st.result = Math.round(play.typicalDay(c.h) * 10) / 10;
+  invalidateCurve();
   setCurve();
   upDay();
   paint();
@@ -1445,7 +1514,8 @@ $('frame').addEventListener('click', wall.leave);
 const openSettings = () =>
   import('./settings-page.js').then((m) =>
     m.openSettings((events) => {
-      if (events || window.newPortfolio) location.reload();
+      if (events || window.newPortfolio) wall.restart();
+      else scaler?.reset();
     }),
   );
 $('settings').onclick = openSettings;
@@ -1511,16 +1581,77 @@ function tick() {
   tick();
   setTimeout(beat, { night: 3400, morning: 2400, day: 1700, evening: 2400 }[st.time]);
 })();
+/* address for still images and modes: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot · ?bench · ?screen */
+const q = new URLSearchParams(location.search),
+  BENCH = q.has('bench'),
+  ADAPTIVE = q.has('screen') && !BENCH && !q.has('shot'),
+  scaler = BENCH || ADAPTIVE ? wall.createScaler() : null;
+let renderScale = 1,
+  benchHud = null,
+  benchFrames = 0;
+function applyRenderScale(scale) {
+  if (!canvas || scale === renderScale) return;
+  renderScale = scale;
+  const w = Math.round(1920 * scale),
+    h = Math.round(1080 * scale);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    if (gl) gl.viewport(0, 0, gl.drawingBufferWidth || w, gl.drawingBufferHeight || h);
+  }
+}
+if (BENCH) {
+  benchHud = document.createElement('div');
+  benchHud.id = 'bench';
+  benchHud.setAttribute('aria-hidden', 'true');
+  benchHud.style.cssText =
+    'position:absolute;right:10px;bottom:8px;z-index:20;pointer-events:none;font:500 13px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 8px;border-radius:4px;background:rgba(0,0,0,.58);color:#e8efe8;white-space:pre';
+  $('frame').append(benchHud);
+  window.__folioscapeBench = {
+    frames: 0,
+    p50: 0,
+    p95: 0,
+    avg: 0,
+    fps: 0,
+    scale: 1,
+    width: canvas?.width || 1920,
+    height: canvas?.height || 1080,
+  };
+}
 /* the landscape is drawn every other frame, the numbers in all of them. When something changes quickly, both are drawn every time. ?hz=60 turns it off */
 let saved = 0,
   even = 0;
 let last = 0,
   lastSet = 0;
 function frame(t) {
+  if (document.hidden) {
+    raf = 0;
+    return;
+  }
   raf = requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (t - last) / 1000);
+  const rawMs = last ? t - last : 0,
+    dt = last ? clamp(rawMs / 1000, 0, 0.05) : 1 / 60;
   last = t;
   if (!st.run || document.body.classList.contains('settings-open')) return;
+  if (scaler && rawMs > 0) {
+    benchFrames++;
+    const res = scaler.push(rawMs, t, ADAPTIVE);
+    if (res.scaleChanged) applyRenderScale(res.scale);
+    if (BENCH && res.evaluated) {
+      const s = res.stats;
+      window.__folioscapeBench = {
+        frames: benchFrames,
+        p50: s.p50,
+        p95: s.p95,
+        avg: s.avg,
+        fps: s.fps,
+        scale: renderScale,
+        width: canvas?.width || 1920,
+        height: canvas?.height || 1080,
+      };
+      benchHud.textContent = `p50 ${s.p50.toFixed(1)}ms · p95 ${s.p95.toFixed(1)}ms · ${s.fps.toFixed(1)}fps · ${canvas?.width || 1920}x${canvas?.height || 1080}`;
+    }
+  }
   T += dt;
   const grew = !!grow;
   if (tour !== null) step(dt);
@@ -1541,13 +1672,32 @@ function frame(t) {
   for (const o of odos) o.step(dt, !!grow);
   d.frame?.(ctx());
 }
-sky.init();
-d.init?.(ctx());
+function startLoop() {
+  if (raf || document.hidden) return;
+  last = 0;
+  saved = 0;
+  scaler?.reset();
+  raf = requestAnimationFrame(frame);
+}
+function stopLoop() {
+  if (!raf) return;
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else {
+    if (LIVE) follow();
+    startLoop();
+  }
+});
+if (gl) {
+  sky.init();
+  d.init?.(ctx());
+}
 man.init(stage, sv);
 special.init(stage, sv);
 world.init(stage, sv);
-/* address for still images: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot */
-const q = new URLSearchParams(location.search);
 if (q.get('view') === 'weekend') st.view = 'weekend';
 if (TIMES[q.get('time')]) st.time = q.get('time');
 if (q.has('result')) st.result = +q.get('result');
@@ -1566,7 +1716,6 @@ if (q.has('shot')) {
   document.body.classList.add('fill');
   fit();
 }
-if (!q.has('shot')) prepare();
 if (q.has('sequence')) sequence.play(q.get('sequence'), +q.get('start') || 0);
 seasonNow();
 /* if there is a server with real prices, the board starts at right now. An address with choices in it starts in the demo */
@@ -1610,7 +1759,7 @@ if (!st.run) {
 }
 /* the demo on the web begins by itself with an ordinary day */
 if (!SERVER && plain && st.run) playDay();
-requestAnimationFrame(frame);
+startLoop();
 // for testing: demo.go({view:'weekend',time:'evening'}), demo.go({result:-5}), demo.skip() jumps to the end of the growth
 window.demo = {
   go,
@@ -1635,6 +1784,6 @@ window.demo = {
   },
   draw() {
     render(1 / 60);
-    gl.finish();
+    gl?.finish();
   },
 };

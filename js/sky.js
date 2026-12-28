@@ -1,5 +1,5 @@
 // The sky and the everyday coast. Builds directly on the first draft.
-import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, target } from './gl.js';
+import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, target, viewSize } from './gl.js';
 import { BANK, NB, init as bankInit, drawBanks } from './clouds.js';
 import * as cumulus from './cumulus.js';
 import * as special from './special.js';
@@ -199,18 +199,19 @@ export function init() {
   plate.init();
   build();
   B = prog(QUAD, PROFILE);
-  tgt = target(1, 960, 540);
-  prof = target(3, PW, PH);
+  tgt = target(1, 960, 540, { float: false });
+  prof = target(3, PW, PH, { float: true });
 }
 export function drawSky(u) {
   if (u.uBase) drawBanks(u);
-  if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo) };
+  if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo, u.sync) };
   gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.f);
   gl.viewport(0, 0, tgt.w, tgt.h);
   S({ uBank: 5, ...theme.PLATES, uProf: 3, ...u, uRes: [tgt.w, tgt.h] });
   quad();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, 1920, 1080);
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
 }
 /* drawn before the sky, which needs to know where the farthest ridge is */
 export function drawProfile(u) {
@@ -220,9 +221,12 @@ export function drawProfile(u) {
   B({ uDay: 0, uCut: u.uCut, uVegetation: u.uForest ?? 1 });
   quad();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, 1920, 1080);
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
 }
 export function drawCoast(u) {
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
   C({
     ...theme.PLATES,
     uMeadowPlate: 10,
@@ -232,7 +236,7 @@ export function drawCoast(u) {
     uSky: 1,
     uDay: 0,
     uProf: 3,
-    uRes: [1920, 1080],
+    uRes: [vw, vh],
   });
   quad();
 }

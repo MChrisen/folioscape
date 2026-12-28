@@ -44,13 +44,17 @@ void main(){vec2 uv=vec2(gl_FragCoord.x/${W}.,${Y0}+gl_FragCoord.y/${H}.*${1 - Y
   vec3 amb=mix(uBaseColour,uSkyColour,smoothstep(.0,.75,hh))*(.62+.38*d);vec3 e=uSunColour*sun*phase*(.35+.65*force)+mix(uShadeColour,amb,mix(.72,.66,smoothstep(30.,46.,uDensity)));
   float a=1.-exp(-d*dz*uDensity*1.15);L+=e*a*T;T*=1.-a;if(T<.015)break;}
  float A=1.-T,foot=smoothstep(uCloudBase-.006,uCloudBase+.052,uv.y);o=vec4(L,A)*foot*uPresence;/* the foot disappears in the haze of the horizon */}`;
+const BAKE_PER_FRAME = 8;
 let P,
   vol,
   pl = [],
   step = 0,
   frontPlate = 0,
   Ts = 0,
-  ready = false;
+  ready = false,
+  bakeFb = null,
+  bakeProg = null,
+  bakeZ = 0;
 export function init() {
   vol = gl.createTexture();
   gl.activeTexture(gl.TEXTURE6);
@@ -59,19 +63,37 @@ export function init() {
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR);
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
     gl.texParameteri(gl.TEXTURE_3D, k, gl.REPEAT);
-  const fb = gl.createFramebuffer(),
-    Q = prog(QUAD, PUFF_NOISE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.viewport(0, 0, ST, ST);
-  for (let z = 0; z < ST; z++) {
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, vol, 0, z);
-    Q({ uZ: (z + 0.5) / ST });
-    quad();
+  bakeFb = gl.createFramebuffer();
+  bakeProg = prog(QUAD, PUFF_NOISE);
+  bakeZ = 0;
+  ready = false;
+  P = prog(QUAD, SKY);
+  pl = [target(7, W, H, { float: false }), target(8, W, H, { float: false })];
+  gl.clearColor(0, 0, 0, 0);
+  for (const t of pl) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.f);
+    gl.viewport(0, 0, W, H);
+    gl.clear(gl.COLOR_BUFFER_BIT);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(fb);
-  P = prog(QUAD, SKY);
-  pl = [target(7, W, H), target(8, W, H)];
+}
+function bakeVolume(slices) {
+  if (bakeZ >= ST || !bakeFb) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFb);
+  gl.viewport(0, 0, ST, ST);
+  const end = Math.min(ST, bakeZ + slices);
+  for (let z = bakeZ; z < end; z++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, vol, 0, z);
+    bakeProg({ uZ: (z + 0.5) / ST });
+    quad();
+  }
+  bakeZ = end;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (bakeZ >= ST) {
+    gl.deleteFramebuffer(bakeFb);
+    bakeFb = null;
+    bakeProg = null;
+  } else gl.flush();
 }
 const part = (t, u, a, b) => {
   gl.bindFramebuffer(gl.FRAMEBUFFER, t.f);
@@ -89,34 +111,57 @@ let lock = null;
 const lightOf = [null, null]; /* the light each plate was drawn in */
 /* does the plate hold clouds? What is on the screen decides, not what the sky wants next, otherwise the clouds blink when they give way */
 const filled = [false, false];
-export function update(u, T, atOnce, n = 1) {
-  const on = u.uClouds.some((x, i) => i % 4 === 2 && x > 0.004);
-  if (atOnce || !ready) {
+export function update(u, T, atOnce, n = 1, sync = false) {
+  const on = u.uClouds.some((x, i) => i % 4 === 2 && x > 0.004),
+    now = lightIn(u);
+  if (bakeZ < ST) {
+    bakeVolume(sync ? ST : BAKE_PER_FRAME);
+    if (bakeZ < ST) {
+      return {
+        uPlateA: 7 + frontPlate,
+        uPlateB: 8 - frontPlate,
+        uPlateMix: 0,
+        uCloudsOn: 0,
+        ...relight('A', now, now),
+        ...relight('B', now, now),
+      };
+    }
+  }
+  if (sync || (atOnce && ready)) {
     Ts = T;
-    for (const t of pl) part(t, u, 0, W);
-    lightOf[0] = lightOf[1] = lightIn(u);
-    filled[0] = filled[1] = on;
+    part(pl[frontPlate], u, 0, W);
+    lightOf[0] = lightOf[1] = now;
+    filled[frontPlate] = on;
+    filled[1 - frontPlate] = false;
     ready = true;
     step = 0;
-  } else if (step < STRIPS) {
-    if (!step) {
-      Ts = T;
-      lock = u;
-      lightOf[1 - frontPlate] = lightIn(u);
-      filled[1 - frontPlate] = on;
+  } else {
+    if (!ready) {
+      /* after spreading the 3D volume bake over the first frames, build the first plate strip-by-strip and fade in cleanly */
+      lightOf[0] = lightOf[1] = now;
+      filled[0] = filled[1] = false;
+      ready = true;
+      step = 0;
     }
-    const b = pl[1 - frontPlate];
-    if (on || step || filled[frontPlate]) {
-      const to = Math.min(STRIPS, step + n);
-      part(b, lock, Math.floor((W * step) / STRIPS), Math.floor((W * to) / STRIPS));
-      step = to;
+    if (step < STRIPS) {
+      if (!step) {
+        Ts = T;
+        lock = u;
+        lightOf[1 - frontPlate] = now;
+        filled[1 - frontPlate] = on;
+      }
+      const b = pl[1 - frontPlate];
+      if (on || step || filled[frontPlate]) {
+        const to = Math.min(STRIPS, step + n);
+        part(b, lock, Math.floor((W * step) / STRIPS), Math.floor((W * to) / STRIPS));
+        step = to;
+      }
+    } else if ((step += n) > STRIPS + FADE_STEPS) {
+      frontPlate = 1 - frontPlate;
+      step = 0;
     }
-  } else if ((step += n) > STRIPS + FADE_STEPS) {
-    frontPlate = 1 - frontPlate;
-    step = 0;
   }
   const m = step > STRIPS ? smooth(0, 1, (step - STRIPS) / FADE_STEPS) : 0;
-  const now = lightIn(u);
   return {
     uPlateA: 7 + frontPlate,
     uPlateB: 8 - frontPlate,

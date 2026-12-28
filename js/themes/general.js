@@ -25,6 +25,7 @@ const want = ['', ''],
   have = ['', ''],
   STILL = typeof location === 'undefined' || /[?&]shot\b/.test(location.search);
 function upload(layer, name, d) {
+  if (!gl) return;
   gl.activeTexture(gl.TEXTURE0 + UNIT);
   if (!tex) {
     tex = gl.createTexture();

@@ -1,5 +1,5 @@
 // Layer upon layer. Each stock is one layer. The first buys are at the bottom, the newest at the top. Stocks you no longer own, and tiny holdings, share the bottom layer.
-import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, dataTex, rng, clamp, mix, smooth, hex } from './gl.js';
+import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, dataTex, viewSize, rng, clamp, mix, smooth, hex } from './gl.js';
 import { HOLD, NH, WEEKS, CURVE, EXAMPLE, SMALL_REST, OLD, OTHERS, weekDate } from './data.js';
 import { shorten, currency } from './names.js';
 import { unit, short } from './currency.js';
@@ -306,15 +306,20 @@ const earlier = (c) => {
   if (lo - hi < 40) return '';
   /* if the layer is too thin for the lettering, it has no name */ return `<text class="in" style="--i:${NH + 1}" x="${a.toFixed(1)}" y="${((lo + hi) / 2 + 10).toFixed(1)}" font-weight="500">${t(SMALL_REST ? 'board.restAndPast' : 'board.past')}</text>`;
 };
-/* the bottom row is read from three or four metres away: the fewer columns, the larger the type */
+/* the bottom row is read from three or four metres away: the fewer columns, the larger the type, and never shrunk via CSS zoom */
+export function columnLayout(cols) {
+  const n = Math.max(4, cols);
+  if (cols <= 4)
+    return { cols: n, name: 36, pct: 54, price: 36, margin: 72, gap: 20, colW: (1920 - 144 - (n - 1) * 20) / n };
+  if (cols <= 6)
+    return { cols: n, name: 32, pct: 47, price: 34, margin: 72, gap: 20, colW: (1920 - 144 - (n - 1) * 20) / n };
+  if (cols <= 8)
+    return { cols: n, name: 28, pct: 38, price: 28, margin: 52, gap: 14, colW: (1920 - 104 - (n - 1) * 14) / n };
+  return { cols: n, name: 26, pct: 34, price: 26, margin: 44, gap: 12, colW: (1920 - 88 - (n - 1) * 12) / n };
+}
 const COLS = NH + (OTHERS ? 1 : 0),
-  TYPE =
-    COLS <= 4
-      ? { name: 36, pct: 54, price: 36 }
-      : COLS <= 6
-        ? { name: 32, pct: 47, price: 34 }
-        : { name: 28, pct: 40, price: 32 },
-  COLW = (COLS > 6 ? (1920 - 180) / 0.8 : 1920 - 144) / Math.max(4, COLS) - 26,
+  TYPE = columnLayout(COLS),
+  COLW = TYPE.colW,
   label = (h) =>
     shorten(
       h.label,
@@ -387,7 +392,7 @@ export default {
   weekdayHtml: (c) =>
     head(c, isGuest() ? week(c) : '') +
     `
-<div class="cols" style="bottom:46px;grid-template-columns:repeat(${Math.max(4, COLS)},1fr)${COLS > 6 ? ';zoom:.8;left:90px;right:90px' : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
+<div class="cols" style="bottom:46px;grid-template-columns:repeat(${TYPE.cols},1fr)${COLS > 6 ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
   weekendHtml: (c) => (
     nameSize(c),
     head(
@@ -421,12 +426,14 @@ export default {
       for (const p of P) thin[p.i + REST] = smooth(26, 9, p.bottom - p.top);
       shade = o?.thin ? 1 : 0;
     }
+    const [vw, vh] = viewSize();
+    gl.viewport(0, 0, vw, vh);
     G({
       ...u,
       uEdge: 2,
       uThin: thin,
       uShadeColour: c.E('lshade', shade * DEPTH[c.st.time], dt)[0],
-      uRes: [1920, 1080],
+      uRes: [vw, vh],
       uNear: c.E('lnear', t.near, dt),
       uMist: c.E('lmist', t.mist, dt),
       uRear: c.E('lrear', t.rear, dt),

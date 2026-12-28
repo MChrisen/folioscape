@@ -156,7 +156,6 @@ body {
   text-align: center;
   width: 1em;
   margin-left: calc(50% - 0.5em);
-  will-change: transform;
 }
 .row {
   display: flex;
