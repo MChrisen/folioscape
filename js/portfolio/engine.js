@@ -28,7 +28,9 @@ export function collect(files) {
       const n = l.general
           ? `g|${l.m}|${l.isin}|${l.id || ''}|${l.date}|${l.time || ''}|${l.kind}|${l.quantity}|${l.price}`
           : l.m === 'nordnet'
-            ? `n|${l.account}|${l.id}`
+            ? l.id
+              ? `n|${l.account}|${l.id}`
+              : `n|${l.account}|${l.date}|${l.kind}|${l.isin || ''}|${l.quantity || 0}|${l.amount || 0}`
             : l.id
               ? `s|${l.id}|${l.text}|${l.money}`
               : `s|${l.date}|${l.kind}|${l.text}|${l.money}`,
@@ -55,26 +57,35 @@ const order = (a, b) =>
         (a.id && b.id && a.m === b.m ? a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : 0) ||
         (RANK[a.kind] ?? 9) - (RANK[b.kind] ?? 9);
 
-/* ---- currency: what did the dollars that were traded for cost? ---- */
+/* ---- currency: what did the foreign money that was traded for cost in the account's home currency? ---- */
 /* Money in and out of a currency account is paired in order. A trade gets the rate that the same money was exchanged at, even when the exchange only happens afterwards. The rest use the broker's middle rate. */
 function convert(lines, market) {
-  const accounts = new Map(),
-    rateOf = (l) => l.bankRate || market.rate(l.amountCurrency, 'DKK', l.date),
-    kroner = new Map();
+  const homeByAccount = new Map();
+  for (const l of lines) {
+    if (!l.account || homeByAccount.has(l.account)) continue;
+    if (l.moneyCurrency) homeByAccount.set(l.account, l.moneyCurrency);
+    else if (l.money && l.amountCurrency) homeByAccount.set(l.account, l.amountCurrency);
+  }
+  const homeOf = (l) => homeByAccount.get(l.account) || l.moneyCurrency || 'DKK',
+    accounts = new Map(),
+    rateOf = (l) => l.bankRate || market.rate(l.amountCurrency, homeOf(l), l.date),
+    settled = new Map();
   for (const l of lines)
-    if (l.kind === 'exchange' && l.amountCurrency === 'DKK') kroner.set(l.account + l.voucher, Math.abs(l.amount));
-  for (const l of lines.filter((l) => l.amountCurrency && l.amountCurrency !== 'DKK' && l.amount).sort(order)) {
+    if (l.kind === 'exchange' && l.amountCurrency === homeOf(l))
+      settled.set(l.account + l.voucher, Math.abs(l.amount));
+  for (const l of lines.filter((l) => l.amountCurrency && l.amountCurrency !== homeOf(l) && l.amount).sort(order)) {
     const n = l.account + l.amountCurrency,
       k = accounts.get(n) || [];
     accounts.set(n, k);
     const post = {
       l,
+      home: homeOf(l),
       rest: Math.abs(l.amount),
       sign: Math.sign(l.amount),
       fast:
         l.kind === 'exchange'
-          ? kroner.has(l.account + l.voucher)
-            ? kroner.get(l.account + l.voucher) / Math.abs(l.amount)
+          ? settled.has(l.account + l.voucher)
+            ? settled.get(l.account + l.voucher) / Math.abs(l.amount)
             : rateOf(l)
           : null,
       money: 0,
@@ -91,7 +102,9 @@ function convert(lines, market) {
     k.push(post);
   }
   const out = new Map();
-  for (const k of accounts.values()) for (const p of k) out.set(p.l, p.sign * (p.money + p.rest * (rateOf(p.l) || 0)));
+  for (const k of accounts.values())
+    for (const p of k)
+      out.set(p.l, { amount: p.sign * (p.money + p.rest * (rateOf(p.l) || 0)), currency: p.home });
   return out;
 }
 
@@ -118,9 +131,10 @@ export function calculate({ files, manual = [], corrections = {}, market }) {
   /* What a line cost or gave, in the base currency. The bank's own amount is used when it is in that currency. When it is not, it is converted: with the bank's own rate if the file has one that fits, otherwise with the week's market rate, and then it counts as approximate */
   const B = market.base,
     roughly = new Set(),
+    homeOf = (l) => l.moneyCurrency || 'DKK',
     moneyOf = (l) => {
       if (l.money) {
-        const K = l.moneyCurrency || 'DKK',
+        const K = homeOf(l),
           a = Math.abs(l.money);
         if (K === B) return a;
         if (l.amountCurrency === B && l.amount) return Math.abs(l.amount);
@@ -133,15 +147,16 @@ export function calculate({ files, manual = [], corrections = {}, market }) {
       }
       if (fx.has(l)) {
         if (l.amountCurrency === B) return Math.abs(l.amount);
-        const a = Math.abs(fx.get(l));
-        if (B === 'DKK') return a;
+        const f = fx.get(l),
+          a = Math.abs(f.amount);
+        if (B === f.currency) return a;
         roughly.add(l);
-        return a * (market.rate('DKK', B, l.date) || 0);
+        return a * (market.rate(f.currency, B, l.date) || 0);
       }
       const s =
         l.rate && l.rateTo === B
           ? l.rate
-          : (B === 'DKK' && !l.general && l.bankRate) || market.currency(l.currency, l.date);
+          : (B === homeOf(l) && !l.general && l.bankRate) || market.currency(l.currency, l.date);
       if (!s || !l.price) return 0;
       const f = l.fee ? l.fee * (l.feeCur === l.currency ? s : market.currency(l.feeCur, l.date) || 0) : 0;
       return Math.max(0, l.quantity * l.price * s + (l.kind === 'sell' ? -f : f));
@@ -453,7 +468,7 @@ export function calculate({ files, manual = [], corrections = {}, market }) {
         const id = `${l.isin}|${l.date}|${l.quantity}`,
           own = R.paid[id],
           p = own ?? (l.free ? 0 : (l.price ?? 0)),
-          v = market.currency(l.currency, l.date) || (B === 'DKK' && l.bankRate) || 1;
+          v = market.currency(l.currency, l.date) || (B === homeOf(l) && l.bankRate) || 1;
         s.q += l.quantity;
         s.k += l.quantity * p * v;
         s.bought += l.quantity * p * v;
@@ -679,7 +694,7 @@ export function calculate({ files, manual = [], corrections = {}, market }) {
       })),
       own: own.map((l) => [
         l.date,
-        l.price * (market.currency(l.currency, l.date) || (B === 'DKK' && l.bankRate) || 1),
+        l.price * (market.currency(l.currency, l.date) || (B === homeOf(l) && l.bankRate) || 1),
       ]),
       undated: !!own[0]?.undated,
     };
@@ -761,23 +776,30 @@ export function calculate({ files, manual = [], corrections = {}, market }) {
     earlier = out.filter((x) => !(x.quantity > 0)).sort((a, b) => (a.last < b.last ? 1 : -1)),
     value = sum(now, (x) => x.value),
     cost = sum(now, (x) => x.cost);
-  const rank = { error: 0, check: 1 };
+  const rank = { error: 0, check: 1 },
+    gain = value - cost,
+    realised = sum(out, (x) => x.realised),
+    dividend = sum(out, (x) => x.dividend);
   return {
     now,
     earlier,
     value,
     cost,
-    gain: value - cost,
+    gain,
     pct: cost > 0 ? (value / cost - 1) * 100 : null,
-    realised: sum(out, (x) => x.realised),
-    dividend: sum(out, (x) => x.dividend),
+    realised,
+    dividend,
+    totalReturn: gain + realised + dividend,
     look: look
       .filter((s) => !R.seen[s.id] || s.severity === 'error')
       .sort((a, b) => rank[a.severity] - rank[b.severity]),
     notes,
     switches: switches.filter((s) => s.happened),
     trades: H.filter((l) => l.kind === 'buy' || l.kind === 'sell').length,
-    roughly: { quantity: roughly.size, currencies: [...new Set([...roughly].map((l) => l.moneyCurrency || 'DKK'))] },
+    roughly: {
+      quantity: roughly.size,
+      currencies: [...new Set([...roughly].map((l) => fx.get(l)?.currency || l.moneyCurrency || 'DKK'))],
+    },
     first:
       [...now, ...earlier]
         .map((x) => x.first)
