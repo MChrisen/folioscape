@@ -91,7 +91,7 @@ export class Odo {
         o.a = true;
       }
       const k = quick ? 420 : 130 * Math.pow(0.62, L - 1 - j) + 5;
-      o.w += (e * k - o.w * 2 * Math.sqrt(k) * 0.84) * dt;
+      o.w += (e * k - o.w * 2 * Math.sqrt(k) * 0.95) * dt;
       o.p += o.w * dt;
       this.put(o);
     });

@@ -1,6 +1,6 @@
 // Layer upon layer. Each stock is one layer. The first buys are at the bottom, the newest at the top. Stocks you no longer own, and tiny holdings, share the bottom layer.
 import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, dataTex, viewSize, rng, clamp, mix, smooth, hex } from './gl.js';
-import { HOLD, NH, WEEKS, CURVE, EXAMPLE, SMALL_REST, OLD, OTHERS, weekDate } from './data.js';
+import { HOLD, NH, OWNED, WEEKS, CURVE, EXAMPLE, SMALL_REST, OLD, OTHERS, weekDate } from './data.js';
 import { shorten, currency } from './names.js';
 import { unit, short } from './currency.js';
 import * as settings from './settings.js';
@@ -119,14 +119,14 @@ const FS =
   NOISE +
   `out vec4 o;uniform sampler2D uSky,uEdge;uniform vec2 uRes,uSun;uniform vec3 uNear,uMist,uRear,uDeep,uGlowC,uHor;uniform float uT,uFade,uGlow,uStar,uThin[${LN}];uniform float uShadeColour;
 float ed(float x,int i){float f=x*960.;int a=int(f);return mix(texelFetch(uEdge,ivec2(a,i),0).r,texelFetch(uEdge,ivec2(min(a+1,960),i),0).r,fract(f));}
-void main(){vec2 uv=gl_FragCoord.xy/uRes;const float P=.0009;/* if a name sits above the edge of the land, the sky there is taken from a little higher up: deeper and calmer behind the white lettering */
+void main(){vec2 uv=gl_FragCoord.xy/uRes;const float P=.0009;/* if a name sits above or near the edge of the land, the sky there is taken from a little higher up: deeper and calmer behind the white lettering */
 vec4 s=texture(uSky,vec2(uv.x,uv.y+uShadeColour*smoothstep(.45,.84,uv.x)*smoothstep(1.,.62,uv.y)));vec3 c=s.rgb;
 if(uStar>.01){vec2 g=uv*vec2(176.,99.),id=floor(g),f=fract(g)-.5;float r=h(id);if(r>.962){vec2 q=(vec2(h(id+3.1),h(id+7.7))-.5)*.6;c+=uStar*(1.-s.a)*smoothstep(.05+(r-.962)*3.4,0.,length(f-q))*(.55+.45*sin(uT*(.6+h(id+1.)*1.6)+r*999.))*smoothstep(.45,.75,uv.y);}}
 float top=ed(uv.x,${LN});vec2 sd=(uv-uSun)*vec2(1.778,1.);float near=exp(-sd.x*sd.x*2.6-max(0.,sd.y)*2.4),/* the width of the rim light, not a distance to a point */
  day=smoothstep(.56,.80,uv.x);/* the air clears up towards today */
 if(uv.y<top+P){float hi=top;
- for(int i=${LN - 1};i>=-1;i--){float lo=i>=0?ed(uv.x,i):-.02;float y=hi;hi=lo;if(uv.y<lo-P)continue;
-  float f=min(float(${LN - 1}-i)/${Math.max(1, LN - 1)}.+${LN === 1 ? '.62' : '0.'},1.),fi=float(i);float ys=ed(uv.x,i+${LN + 2}),ls=i>=0?ed(uv.x,i+${LN + 1}):0.;float d=clamp((ys-uv.y)/max(ys-ls,.002),0.,1.);/* the haze follows the soft edge, so it does not get stripes */
+ for(int i=${LN - 1};i>=0;i--){float base=ed(uv.x,i),lo=i>0?base:-.02;float y=hi;hi=lo;if(uv.y<lo-P)continue;
+  float f=min(float(${LN - 1}-i)/${Math.max(1, LN - 1)}.+${LN === 1 ? '.62' : '0.'},1.),fi=float(i);float ys=ed(uv.x,i+${LN + 2}),ls=ed(uv.x,i+${LN + 1});float d=clamp((ys-uv.y)/max(ys-ls,.002),0.,1.);/* the haze follows the soft edge, so it does not get stripes */
   vec3 tone=mix(mix(uRear,uDeep,day),uNear,pow(f,.82));
   /* the haze differs from layer to layer: some feet disappear completely, others almost not at all */
   float fog=vn(vec2(uv.x*2.3-uT*.010+fi*4.7,fi*2.3+uT*.006))*.72+vn(vec2(uv.x*7.-uT*.018+fi*9.1,uv.y*13.))*.28;fog=smoothstep(.22,.80,fog);
@@ -137,11 +137,14 @@ if(uv.y<top+P){float hi=top;
   /* the rim light penetrates the haze between the layers */
   L=mix(L,uGlowC,near*uGlow*smoothstep(0.,1.,d)*(.25+.75*fog)*(1.05-.72*f)*(1.-day));
   float e=(y-uv.y)*1080.;L+=uGlowC*exp(-e*.55)*(.03+.42*near)*uGlow*(1.-f*.75);L+=uGlowC*exp(-e*.045)*near*.20*uGlow*(1.-f*.7);
-  if(i>=0)L=mix(L,mix(uMist,uHor,.5),uThin[i]*day*(.30+.42*exp(-e*.30)));/* a thin layer appears as a light stripe */
-  if(i==${LN - 1})L*=mix(1.,.86,day);/* the top layer carries lettering */
-  if(i<0)L=mix(uNear*.78,uNear*1.08,smoothstep(0.,.075,uv.y));
+  L=mix(L,mix(uMist,uHor,.5),uThin[i]*day*(.30+.42*exp(-e*.30))*(i==0?smoothstep(base-.006,base+.004,uv.y):1.));/* a thin layer appears as a light stripe */
+  if(i==${LN - 1})L*=mix(1.,.86-.14*clamp(uShadeColour*5.5,0.,1.)*exp(-e*.02),day);/* the top layer carries lettering; deepen top-rim contrast when close to the crest */
   c=mix(c,L,smoothstep(-P,P,y-uv.y));if(uv.y>lo+P)break;}
+ /* dissolve the base into a smooth dark valley floor, matching the weekday grounding instead of a hard footer bar */
+ c=mix(c,mix(uNear*.78,c,smoothstep(.02,.15,uv.y)*.90+.10*smoothstep(0.,.06,uv.y)),smoothstep(-P,P,top-uv.y));
 }
+/* like a photograph: the corners fall off slightly, and a fine grain lies over everything */
+{vec2 q=uv-.5;c*=1.-.30*smoothstep(.12,.62,dot(q,q)*1.15);c+=(h(gl_FragCoord.xy*.731+fract(floor(uT*12.)*.137)*91.)-.5)*.014*(.4+dot(c,vec3(.33)));}
 o=vec4(c+${DITHER},uFade);}`;
 let G,
   set,
@@ -265,7 +268,7 @@ const layerRow = (c, name, value, y, i, extra = '') => {
     while (name.length > 4 && (width(name, 500) * st) / 30 > room)
       name = name.replace(/…$/, '').slice(0, -1).trimEnd() + '…';
   }
-  return `<g class="in" style="--i:${i}"><text x="${NAME}" y="${y.toFixed(1)}" font-weight="500"${st < SIZE ? ` font-size="${st.toFixed(1)}"` : ''}>${name.replace(/[&<]/g, (x) => (x === '&' ? '&amp;' : '&lt;'))}</text><text x="${AMOUNT}" y="${y.toFixed(1)}" text-anchor="end" font-weight="400">${b}</text>${extra}</g>`;
+  return `<g class="in" style="--i:${i}"><text x="${NAME}" y="${y.toFixed(1)}" font-weight="500"${st < SIZE ? ` font-size="${st.toFixed(1)}"` : ''}>${name.replace(/[&<]/g, (x) => (x === '&' ? '&amp;' : '&lt;'))}</text><text x="${AMOUNT}" y="${y.toFixed(1)}" text-anchor="end" font-weight="400" opacity=".8">${b}</text>${extra}</g>`;
 };
 const names = (c) => {
   let n = 0;
@@ -334,21 +337,21 @@ const COLS = NH + (OTHERS ? 1 : 0),
   label = (h) =>
     shorten(
       h.label,
-      (t) => (width(t, 600) * TYPE.name) / 30 <= COLW,
+      (t) => (width(t, 600) * TYPE.name * 1.03) / 30 <= COLW,
       HOLD.map((x) => x.label),
     ).replace(/[&<]/g, (x) => (x === '&' ? '&amp;' : '&lt;'));
 /* a price: the share's own currency. The ninth column is money in the base currency */
 const price = (k, v) => {
   const [a, b] = v === true ? [KR.before, KR.after] : currency(v);
-  return `<div class="row" style="font-size:${TYPE.price}px;font-weight:400"><span style="font-size:.8em;margin-right:${a.length > 1 ? 0.3 : 0.08}em">${a}</span>${k}${b ? `<span>&nbsp;${b}</span>` : ''}</div>`;
+  return `<div class="row col-price" style="font-size:${TYPE.price}px;font-weight:400"><span style="font-size:.8em;margin-right:${a.length > 1 ? 0.3 : 0.08}em">${a}</span>${k}${b ? `<span>&nbsp;${b}</span>` : ''}</div>`;
 };
 /* the ninth column has no share price. In guest mode it says how much of the portfolio the rest is */
 const third = (c, h, k) =>
   k === 'o' && isGuest()
-    ? `<div class="row" style="font-size:${TYPE.price}px;font-weight:400">${t('guest.share', { percent: share(OTHERS.share) })}</div>`
+    ? `<div class="row col-price" style="font-size:${TYPE.price}px;font-weight:400">${t('guest.share', { percent: share(OTHERS.share) })}</div>`
     : price(c.O('p' + k), h.v);
 const column = (c, h, i, k) =>
-  `<div class="in" ${k === 'o' ? '' : `data-h="${i}"`} style="--i:${4 + i};line-height:1.3;white-space:nowrap"><div style="font-size:${TYPE.name}px;font-weight:600">${label(h)}</div><div class="row pct" style="font-size:${TYPE.pct}px;font-weight:500;letter-spacing:-.015em;margin-top:-2px">${c.TRI('c' + k)}${c.O('c' + k)}<span>${PCT}</span></div><div class="none" style="line-height:${TYPE.pct * 1.3}px">${t('board.noPrice')}</div>${third(c, h, k)}</div>`;
+  `<div class="in" ${k === 'o' ? '' : `data-h="${i}"`} style="--i:${4 + i};line-height:1.3;white-space:nowrap"><div class="col-name" style="font-size:${TYPE.name}px;font-weight:600">${label(h)}</div><div class="row pct" style="font-size:${TYPE.pct}px;font-weight:500;letter-spacing:-.015em;margin-top:-2px">${c.TRI('c' + k)}${c.O('c' + k)}<span>${PCT}</span></div><div class="none" style="line-height:${TYPE.pct * 1.3}px">${t('board.noPrice')}</div>${third(c, h, k)}</div>`;
 
 /* ---- top left: how it is going ---- */
 const line = (size, weight, inner, more = '') =>
@@ -363,9 +366,10 @@ const week = (c) =>
         `<span style="font-weight:400;margin-right:.5em">${c.weekResult.label}</span>${c.O('weekResult')}<span>${PCT}</span>${c.weekResult.amount && !isGuest() ? `<span style="margin-left:.7em">${c.weekResult.amount}</span>` : ''}`,
         'margin-top:8px',
       );
+const ANY = OWNED.length;
 const amounts = (c) =>
   line(156, 300, before + c.O('total') + after, `letter-spacing:-.035em;margin:-4px 0 0 ${KR.before ? 0 : -12}px`) +
-  (!NH
+  (!ANY
     ? ''
     : line(
         74,
@@ -375,7 +379,7 @@ const amounts = (c) =>
       ));
 /* guest mode: the percentage takes the place of the total, and the arrow the place of the amount */
 const percentages = (c) =>
-  !NH
+  !ANY
     ? ''
     : line(
         156,
@@ -386,7 +390,7 @@ const percentages = (c) =>
 const head = (
   c,
   extra,
-) => `<div class="in" style="left:${SAFE.side}px;top:${SAFE.top}px"><div style="font-size:34px;line-height:48px;font-weight:500">${isGuest() && NH && c.st.view !== 'weekend' ? t('guest.today', { name: title }) : title}</div>${isGuest() ? percentages(c) : amounts(c)}${extra}</div>
+) => `<div class="in" style="left:${SAFE.side}px;top:${SAFE.top}px"><div style="font-size:34px;line-height:48px;font-weight:500">${isGuest() && ANY && c.st.view !== 'weekend' ? t('guest.today', { name: title }) : title}</div>${isGuest() ? percentages(c) : amounts(c)}${extra}</div>
 <div class="in" style="right:${SAFE.side}px;top:${SAFE.clockTop}px;text-align:right;--i:2"><div id="clockT" style="font-size:60px;line-height:1;font-weight:300">${c.clock.time}</div><div id="clockN" style="font-size:36px;font-weight:500;margin-top:12px">${c.clock.name}</div><div id="clockX" style="font-size:36px;line-height:1.25">${c.clock.next}</div><div id="special"></div></div>`;
 let key = '',
   yw = 0;
@@ -403,12 +407,12 @@ export default {
   weekdayHtml: (c) =>
     head(c, isGuest() ? week(c) : '') +
     `
-<div class="cols" style="bottom:${SAFE.bottom}px;grid-template-columns:repeat(${TYPE.cols},1fr)${COLS > 6 || TV ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
+<div class="cols" style="bottom:${SAFE.bottom}px${COLS > 6 || TV ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
   weekendHtml: (c) => (
     nameSize(c),
     head(
       c,
-      NH
+      ANY
         ? `<div data-since="${isGuest() ? 'pct' : 'chg'}" style="font-size:34px;margin-top:2px"></div>` + week(c)
         : line(34, 500, t('own.none'), 'margin-top:8px'),
     )
@@ -435,7 +439,7 @@ export default {
         o = P.at(-1);
       thin.fill(0);
       for (const p of P) thin[p.i + REST] = smooth(26, 9, p.bottom - p.top);
-      shade = o?.thin ? 1 : 0;
+      shade = o ? (o.thin ? 1 : smooth(64, 24, o.y - o.top)) : 0;
     }
     const [vw, vh] = viewSize();
     gl.viewport(0, 0, vw, vh);

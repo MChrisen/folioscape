@@ -140,8 +140,8 @@ body {
   padding-bottom: 0.1em;
   margin-bottom: -0.1em;
   white-space: pre;
-  -webkit-mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
-  mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
+  -webkit-mask-image: linear-gradient(transparent 0.08em, #000 0.24em, #000 0.88em, transparent 1.04em);
+  mask-image: linear-gradient(transparent 0.08em, #000 0.24em, #000 0.88em, transparent 1.04em);
 }
 .odo .d {
   display: block;
@@ -187,12 +187,20 @@ body {
   visibility: hidden;
 }
 .cols {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
   gap: 0 20px;
   left: 72px;
   right: 72px;
   color: var(--ink2);
+}
+.cols .col-name {
+  opacity: 0.86;
+  letter-spacing: 0.03em;
+}
+.cols .col-price {
+  opacity: 0.76;
 }
 body.tv .cols {
   left: 96px;

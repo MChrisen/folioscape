@@ -101,7 +101,7 @@ export default {
   /* the week, at the weekend and in the guest view */
   'week.done': 'Ugen',
   'week.sofar': 'Ugen indtil nu',
-  'week.last': 'Sidste uge',
+  'week.last': 'Forrige uge',
   'guest.today': '{name} i dag',
   'guest.share': 'Andel {percent}',
   /* TV mode QR card */

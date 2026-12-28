@@ -107,6 +107,7 @@ const slot = (n) => {
       return {
         ...m,
         sky: [tinted(m.sky[0], h, f * 0.5), tinted(m.sky[1], h, f), tinted(m.sky[2], h, f * 0.9)],
+        land: tinted(m.land, h, 0.15),
         far: tinted(m.far, h, f),
         mist: tinted(m.mist, h, f),
         glow: tinted(m.glow, h, f * 0.5),
@@ -208,6 +209,8 @@ vec3 generalBehind(vec3 c,vec2 uv,int i,float a,float g){vec4 A=uGenA[i],B=uGenB
   s=mix(s,haze,clamp(B.x+(.10+.5*B.x)*exp(-max(p.y,0.)*.045),0.,.94));s+=uGenD[i].rgb*k.b*B.y*(1.-.35*B.x);
   c=mix(c,s,min(t.a,1.)*max(a,g)*uGenD[i].a*(down?.62*exp(y*9.):1.));}}
  /* mist along the shore ties it all together */float m=exp(-abs(y+.002)*(down?70.:95.));if(m>.012){m*=(.35+.5*vn(vec2(uv.x*3.1-uT*.010,3.+uT*.004)));c=mix(c,haze,(m-.004)*mix(.55*g*exp(-pow((uv.x-A.x)*6.,2.)),.62,a)*max(a,g));}
+ /* gentle morning mist along the near shoreline at uH softens the lake edge into the foreground */
+ if(a>.004&&B.z>-.5){float sh=exp(-abs(uv.y-uH)*48.)*(.45+.55*vn(vec2(uv.x*2.6+uT*.008,7.3-uT*.003)));c=mix(c,haze,sh*.36*a);}
  return c;}
 `,
 };

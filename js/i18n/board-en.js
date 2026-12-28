@@ -101,7 +101,7 @@ export default {
   /* the week, at the weekend and in guest mode */
   'week.done': 'This week',
   'week.sofar': 'This week so far',
-  'week.last': 'Last week',
+  'week.last': 'Previous week',
   'guest.today': '{name} today',
   'guest.share': 'Share {percent}',
   /* TV mode QR card */
