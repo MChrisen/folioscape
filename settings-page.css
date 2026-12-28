@@ -213,6 +213,63 @@
   font-weight: 400;
   letter-spacing: 0;
 }
+.settings .today-gain {
+  font-size: clamp(22px, 2.7vw, 32px);
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.45em;
+}
+.settings .today-gain .tri {
+  margin-right: -0.2em;
+}
+.settings .today-gain small {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.settings .total-return {
+  font-size: 16px;
+  margin-top: 8px;
+  max-width: 60ch;
+}
+.settings .wall-now {
+  margin-top: 16px;
+  max-width: 52ch;
+  padding: 6px 16px 10px;
+  border-radius: 16px;
+  background: rgba(7, 29, 53, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.settings .wall-now summary {
+  font-size: 16px;
+  min-height: 40px;
+  width: 100%;
+  justify-content: space-between;
+}
+.settings .wall-list {
+  display: grid;
+  gap: 8px 18px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 16px;
+}
+.settings .wall-list div {
+  display: grid;
+  grid-template-columns: minmax(110px, 148px) 1fr;
+  gap: 2px 14px;
+}
+.settings .wall-list dt {
+  color: var(--muted);
+}
+.settings .wall-list dd {
+  font-weight: 500;
+}
 .settings .mobileOnly {
   display: none;
 }
@@ -334,6 +391,20 @@
   background: rgba(255, 255, 255, 0.08);
   font-size: 14px;
   line-height: 1.4;
+}
+.settings .name .check-tag .text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #f2c48d;
+  text-decoration-color: rgba(242, 196, 141, 0.45);
+}
+.settings .name .check-tag .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f2c48d;
+  flex: none;
 }
 .settings .layer.is-hidden .row > :not(.name) {
   opacity: 0.72;
@@ -491,6 +562,39 @@
   margin-top: 8px;
 }
 .settings .answer:empty {
+  display: none;
+}
+.settings .paid-calc {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.settings .paid-calc:empty,
+.settings .lookup-note:empty {
+  display: none;
+}
+.settings .paid-lookup {
+  margin-top: 14px;
+}
+.settings .paid-lookup label {
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+.settings .lookup-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+}
+.settings .files-manual-note {
+  margin-top: 12px;
+  font-size: 16px;
+}
+.settings .earnings select {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 0 34px 0 12px;
+  background-position: right 11px center;
+}
+.settings .earnings select[hidden] {
   display: none;
 }
 .settings .files li,
@@ -714,6 +818,76 @@
 .settings .guest small {
   font-size: 17px;
   display: block;
+}
+.settings .guest-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 8px 68px;
+}
+.settings .pill {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.settings .pill.is-active {
+  background: #f2c48d;
+  color: #0a2745;
+  border-color: #f2c48d;
+}
+.settings .pill.is-active:hover {
+  background: #ffe0ba;
+}
+.settings .guest-local {
+  margin-top: 4px;
+}
+.settings .dim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 4px 0 14px 68px;
+}
+.settings .dim-controls label {
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.settings .dim-controls select {
+  min-height: 42px;
+  font-size: 16px;
+  padding: 0 36px 0 12px;
+  background-position: right 11px center;
+}
+.settings .room-controls {
+  margin-top: 16px;
+}
+.settings .pref-saved {
+  margin: 0 0 12px;
+  color: #f2c48d;
+  font-weight: 500;
+}
+.settings .backup-reminder {
+  margin-top: 10px;
+  font-size: 16px;
+}
+.settings .held-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 15px;
+}
+.settings .held-hint[hidden] {
+  display: none;
+}
+.settings .held-hint .sell-all {
+  min-height: 36px;
+  font-size: 15px;
 }
 .settings .first {
   margin-top: 14px;
@@ -1354,6 +1528,13 @@
   .settings .earnings label {
     flex: 1;
     min-width: 110px;
+  }
+  .settings .guest-pills,
+  .settings .dim-controls {
+    margin-left: 0;
+  }
+  .settings .wall-list div {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 1020px) {

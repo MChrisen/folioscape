@@ -33,15 +33,16 @@ import {
   rateLimitRemaining,
   rateLimitUntil,
 } from './tools/day.mjs';
-import { nextDay, useMarket } from './js/time.js';
-import { marketOf } from './js/markets.js';
+import { nextDay, times, useMarket } from './js/time.js';
+import { resolveMarket, marketOfSymbol } from './js/markets.js';
 import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs';
+import { createDayHistory } from './tools/day-history.mjs';
 import { createReported } from './tools/reported.mjs';
 import { createEarningsCache } from './tools/earnings.mjs';
 import { readJson, writeJson, writeAtomic, createDaySaver } from './tools/storage.mjs';
 import { isLocalHost as local } from './tools/access.mjs';
 import { pickLanUrls, wantsOpen, alreadyRunning, openBrowser } from './tools/launch.mjs';
-import { Market } from './js/portfolio/prices.js';
+import { Market, weekNr } from './js/portfolio/prices.js';
 import { calculate } from './js/portfolio/engine.js';
 import { version } from './js/portfolio/validate.js';
 import { reportsOn } from './js/reports.js';
@@ -67,6 +68,7 @@ const PRICES = path.join(DATA, 'prices'),
     '.woff2': 'font/woff2',
     '.ttf': 'font/ttf',
     '.json': 'application/json',
+    '.webmanifest': 'application/manifest+json',
     '.ico': 'image/x-icon',
   };
 if ((DATA + path.sep).startsWith(ROOT + path.sep)) {
@@ -85,23 +87,42 @@ const read = readJson,
   };
 /* ---- prices: one call at a time to Yahoo; calm TTLs (6h active/FX, 7d sold-only; missing fetches right away) ---- */
 const SYM = /^[A-Z0-9][A-Z0-9.^=-]{0,14}$/,
+  DEFAULT_FROM = '2020-08-03',
+  DAY_DATE = /^\d{4}-\d{2}-\d{2}$/,
   MOST = 60 /* symbols in one question; js/portfolio/store.js asks for more in several */,
   running = new Map(),
   writing = new Set(),
   file = (s) => path.join(PRICES, encodeURIComponent(s) + '.json');
+function earliestDate(t) {
+  let min = null;
+  for (const f of t?.files || [])
+    for (const l of f?.lines || [])
+      if (typeof l?.date === 'string' && DAY_DATE.test(l.date) && (!min || l.date < min)) min = l.date;
+  for (const m of t?.manual || [])
+    if (typeof m?.date === 'string' && DAY_DATE.test(m.date) && (!min || m.date < min)) min = m.date;
+  return min && min < DEFAULT_FROM ? min : null;
+}
 /* goes up when everything is deleted. A price or a logo that was on its way then must not leave its symbol behind */
 let round = 0,
   shuttingDown = false;
 /* patience: how long to wait for a symbol whose prices are not here yet, in ms. One that is only old is answered with what there is, unless the patience is endless */
-async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL) {
+async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL, { from = null, needDiv = false } = {}) {
   const c = await read(file(s)),
-    fresh = isFresh(c, Date.now(), ttl); /* a clock that has been set back must not keep old prices */
+    wantFrom = from && from < DEFAULT_FROM ? from : DEFAULT_FROM,
+    haveFrom = c?.from || DEFAULT_FROM,
+    needsEarlier = !!c?.a && wantFrom < haveFrom && (c.a.from == null || weekNr(wantFrom) < c.a.from),
+    needsDiv = needDiv && !s.endsWith('=X') && !s.startsWith('^') && !!c?.a && !Array.isArray(c.a.div),
+    fresh = isFresh(c, Date.now(), ttl) && !needsEarlier && !needsDiv; /* a clock that has been set back must not keep old prices */
   if (fresh) return c;
   if (!running.has(s)) {
     const mine = round,
-      job = load(s)
+      job = load(s, { from: wantFrom < DEFAULT_FROM ? wantFrom : undefined })
         .then(async (a) => {
-          const n = { fetched: Date.now(), a: a ?? c?.a ?? null /* a delisted stock keeps its last known prices */ };
+          const n = {
+            fetched: Date.now(),
+            from: wantFrom,
+            a: a ?? c?.a ?? null /* a delisted stock keeps its last known prices */,
+          };
           if (mine !== round) return n;
           await writeTracked(file(s), n);
           if (isNews(s, c?.a, n.a)) news = true;
@@ -122,20 +143,28 @@ async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL) {
 /* the screens hear when prices they were not given have come: the first ones for a symbol, or a share's fresher close. Once, when the queue is empty, or every half minute while it is long */
 let news = false,
   told = 0;
-const isNews = (s, was, is) => !!is && (!was || (!s.endsWith('=X') && (was.date !== is.date || was.last !== is.last)));
+const isNews = (s, was, is) =>
+  !!is &&
+  (!was ||
+    was.from !== is.from ||
+    (!Array.isArray(was.div) && Array.isArray(is.div)) ||
+    (!s.endsWith('=X') && (was.date !== is.date || was.last !== is.last)));
 function tellNews() {
   if (!news || (running.size && Math.abs(Date.now() - told) < 3e4)) return;
   news = false;
   told = Date.now();
   send('prices', 1);
 }
-async function pricesFor(syms, patience = Infinity, ttl = ACTIVE_TTL) {
+async function pricesFor(syms, patience = Infinity, ttl = ACTIVE_TTL, { from = null, needDiv = false } = {}) {
   const stocks = {},
     missing = [],
     old = [];
   await Promise.all(
     syms.map(async (s) => {
-      const c = await priceOf(s, patience, typeof ttl === 'function' ? ttl(s) : ttl);
+      const c = await priceOf(s, patience, typeof ttl === 'function' ? ttl(s) : ttl, {
+        from,
+        needDiv: typeof needDiv === 'function' ? needDiv(s) : needDiv,
+      });
       if (c.a) stocks[s] = c.a;
       else if (!c.old) missing.push(s);
       if (c.old) old.push(s);
@@ -174,6 +203,7 @@ const board = await createBoard({
       running.clear();
       await sector.forget();
       await earningsCache.forget();
+      await dayHistory.forget();
       await Promise.allSettled([...writing]);
       await fs.rm(PRICES, { recursive: true, force: true });
       await fs.mkdir(PRICES, { recursive: true, mode: 0o700 });
@@ -186,9 +216,12 @@ let soon = null,
   tries = 0;
 async function warm() {
   if (shuttingDown) return;
-  const g = await symbolGroups(await board.portfolio());
+  const t = await board.portfolio(),
+    g = await symbolGroups(t),
+    from = earliestDate(t),
+    activeSet = new Set(g.active);
   if (g.all.length) {
-    const p = await pricesFor(g.all, Infinity, ttlFor(g));
+    const p = await pricesFor(g.all, Infinity, ttlFor(g), { from, needDiv: (s) => activeSet.has(s) });
     clearTimeout(soon);
     /* a symbol there are no prices for at all is asked for again after one minute, two, four, and then every five. A screen may be waiting for it */
     if (!shuttingDown && p.old.some((x) => !p.stocks[x])) {
@@ -236,6 +269,8 @@ let day = TRIAL ? null : await read(DAY_FILE),
   switchDay = '',
   dayClock = null;
 const daySaver = createDaySaver({ file: DAY_FILE, write: writeTracked, initial: day });
+const dayHistory = await createDayHistory({ dir: DATA, write: writeTracked });
+if (!TRIAL && day?.day && day.day < tradeDate(clock())) await dayHistory.saveDay(day, { force: true });
 const earningsCache = await createEarningsCache({
   dir: DATA,
   fetchCalendar: calendarEvents,
@@ -265,6 +300,7 @@ async function refreshDay() {
     syms = await symbols(t);
     if (syms.length) {
       if (D !== switchDay) {
+        if (!TRIAL && day?.day && day.day !== D) await dayHistory.saveDay(day, { force: true });
         switchDay = D;
         lastSpark = 0;
         asked.clear();
@@ -309,7 +345,8 @@ async function refreshDay() {
       if (raw && (TRIAL || lastSpark === now)) sp = collectSpark(raw, D, now);
       if (hasPrices(sp, qu)) {
         failures = 0;
-        const mixed = await withSplit(D, sp, qu, now);
+        if (!TRIAL && day?.day && day.day !== D) await dayHistory.saveDay(day, { force: true });
+        const mixed = await withSplit(D, sp, qu, now, earliestDate(t));
         if (!TRIAL && qu) {
           const fromQuote = {};
           for (const [s, v] of Object.entries(qu)) if (v.earnings) fromQuote[s] = v.earnings;
@@ -318,7 +355,10 @@ async function refreshDay() {
         day = { ...mixed, earnings: { ...earningsCache.all(), ...mixed.earnings } };
         await checkReports(t, D, now, syms);
         send('day', day);
-        if (!TRIAL) await daySaver.save(day);
+        if (!TRIAL) {
+          await daySaver.save(day);
+          if (now >= times(D).close) await dayHistory.saveDay(day);
+        }
       } else if (lastFault || sp || Math.abs(now - lastSpark) > sparkEvery)
         throw lastFault || new Error('no prices in the answer');
     }
@@ -343,12 +383,21 @@ async function refreshDay() {
 }
 /* today's reports: are they out? The date is the user's own or Yahoo's, by the same rule as on the board */
 const reported = createReported(earnings);
+const ownEntry = (v) =>
+  typeof v === 'string'
+    ? { date: v, when: null }
+    : v && typeof v === 'object'
+      ? { date: v.date || '', when: v.when === 'before' || v.when === 'after' ? v.when : null }
+      : { date: '', when: null };
 async function checkReports(t, D, now, syms) {
   if (TRIAL) return;
-  const own = Object.values(t.earnings || {}).includes(D) ? await ownReports(t, D) : [],
+  const own = Object.values(t.earnings || {}).some((v) => ownEntry(v).date === D) ? await ownReports(t, D) : new Map(),
     who = syms
-      .filter((s) => own.includes(s) || reportsOn(D, { yahoo: day.earnings[s] }))
-      .map((s) => ({ sym: s, when: day.earnings[s]?.date === D ? day.earnings[s].when : null }));
+      .filter((s) => own.has(s) || reportsOn(D, { yahoo: day.earnings[s], market: marketOfSymbol(s) }))
+      .map((s) => ({
+        sym: s,
+        when: own.get(s) || (day.earnings[s]?.date === D ? day.earnings[s].when : null),
+      }));
   if (who.length) day.out = await reported({ day: D, now: now, who, known: day.out });
 }
 async function ownReports(t, D) {
@@ -357,38 +406,46 @@ async function ownReports(t, D) {
     const c = await read(file(s));
     if (c?.a) stocks[s] = c.a;
   }
-  return calculate({ ...t, market: new Market({ stocks }) })
-    .now.filter((x) => x.sym && t.earnings[x.isin] === D)
-    .map((x) => x.sym);
+  const out = new Map();
+  for (const x of calculate({ ...t, market: new Market({ stocks }) }).now) {
+    if (!x.sym) continue;
+    const e = ownEntry(t.earnings?.[x.isin]);
+    if (e.date === D) out.set(x.sym, e.when);
+  }
+  return out;
 }
 let raw = null;
 const sector = await sectors(DATA);
-/* the exchange the day follows is decided by the holdings, by the same rule as on the board */
+/* the exchange the day follows is decided by the user's market setting or by the largest value share of holdings, by the same rule as on the board */
 let followed = '';
 async function market(t) {
-  const S = await symbols(t),
-    n = t?.saved + S.join();
+  const choice = board.market(),
+    S = await symbols(t),
+    n = (choice || '') + '|' + t?.saved + S.join();
   if (n === followed) return;
+  if (choice) {
+    followed = n;
+    useMarket(resolveMarket(choice, []));
+    return;
+  }
   let l = S.map((s) => [s, 1]);
-  if (!l.some(([s]) => !/[.=]/.test(s)))
-    try {
-      const stocks = {};
-      for (const [s] of l) {
-        const c = await read(file(s));
-        if (c?.a) stocks[s] = c.a;
-      }
-      const v = calculate({ ...t, market: new Market({ stocks }) })
-        .now.filter((x) => x.sym)
-        .map((x) => [x.sym, x.value]);
-      if (v.length) l = v;
-      if (S.every((s) => stocks[s])) followed = n;
-    } catch {}
-  else followed = n;
-  useMarket(marketOf(l));
+  try {
+    const stocks = {};
+    for (const [s] of l) {
+      const c = await read(file(s));
+      if (c?.a) stocks[s] = c.a;
+    }
+    const v = calculate({ ...t, market: new Market({ stocks }) })
+      .now.filter((x) => x.sym)
+      .map((x) => [x.sym, x.value]);
+    if (v.length) l = v;
+    if (S.every((s) => stocks[s])) followed = n;
+  } catch {}
+  useMarket(resolveMarket(null, l));
 }
 /* only a split on Yahoo's own list may hold a price back. If a stock jumps like one, its list is fetched again first */
-async function withSplit(D, sp, qu, now) {
-  const list = async (s, ttl) => (TRIAL ? await read(file(s)) : await priceOf(s, Infinity, ttl))?.a?.s || [],
+async function withSplit(D, sp, qu, now, from = null) {
+  const list = async (s, ttl) => (TRIAL ? await read(file(s)) : await priceOf(s, Infinity, ttl, { from }))?.a?.s || [],
     out = {};
   for (const s in merge(day, sp, qu, D, now).stocks) out[s] = (await read(file(s)))?.a?.s || [];
   for (const [s, a] of Object.entries(merge(day, sp, qu, D, now, out).stocks))
@@ -517,7 +574,9 @@ async function api(q, r, u) {
   if (u.pathname === '/api/portfolio' && q.method === 'GET') {
     const t = await board.portfolio(),
       g = t && (await symbolGroups(t)),
-      p = g && (await pricesFor(g.all, PATIENCE, ttlFor(g)));
+      from = earliestDate(t),
+      activeSet = new Set(g?.active || []),
+      p = g && (await pricesFor(g.all, PATIENCE, ttlFor(g), { from, needDiv: (s) => activeSet.has(s) }));
     return json(r, {
       guest: board.guest(),
       state: t,
@@ -537,15 +596,22 @@ async function api(q, r, u) {
       earnings: mergedEarnings,
       earningsUpdatedAt: earningsCache.lastUpdated,
       sector: sector.of(s),
+      dimTonight: board.dimTonight(),
+      pastCurves: dayHistory.recent(day?.day || tradeDate(clock()), 5),
     });
   }
-  if (u.pathname === '/api/prices' && q.method === 'GET')
+  if (u.pathname === '/api/prices' && q.method === 'GET') {
+    const from = earliestDate(await board.portfolio());
     return json(
       r,
       await pricesFor(
         [...new Set((u.searchParams.get('s') || '').split(',').filter((s) => SYM.test(s)))].slice(0, MOST),
+        Infinity,
+        ACTIVE_TTL,
+        { from, needDiv: true },
       ),
     );
+  }
   if (u.pathname === '/api/logo' && q.method === 'GET') {
     const s = u.searchParams.get('s') || '',
       a = SYM.test(s) ? company(await board.portfolio(), s) : null,
@@ -578,9 +644,11 @@ async function api(q, r, u) {
     q.on('close', cleanup);
     r.on('close', cleanup);
     r.on('error', cleanup);
+    const dim = board.dimTonight();
     writeSse(
       r,
-      `retry: 5000\n\nevent: guest\ndata: ${JSON.stringify(board.guest())}\n\nevent: saved\ndata: ${JSON.stringify(saved)}\n\n`,
+      `retry: 5000\n\nevent: guest\ndata: ${JSON.stringify(board.guest())}\n\nevent: saved\ndata: ${JSON.stringify(saved)}\n\n` +
+        (dim.on ? `event: dim\ndata: ${JSON.stringify(dim)}\n\n` : ''),
     );
     return;
   }

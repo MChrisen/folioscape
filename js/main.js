@@ -8,8 +8,11 @@ import {
   PREV,
   WEEKS,
   FIVE_DAYS,
+  PAST_CURVES,
+  setPastCurves,
   OWNED,
   earningsOn,
+  ownEarning,
   isRecord,
   stocksNow,
   LOCAL,
@@ -50,12 +53,13 @@ import * as feed from './feed.js';
 import { weights, festive, tint, weekTint, STRENGTH, SAMPLE_DATES } from './season.js';
 import { Odo, measure } from './odo.js';
 import * as settings from './settings.js';
-import { unit, moneySigned, rollingStep } from './currency.js';
-import { t as tx, has as hasText, percent, date, lang, LANGUAGES } from './i18n.js';
+import { unit, moneySigned, rollingStep, getBase } from './currency.js';
+import { t as tx, has as hasText, percent, date, lang, locale, LANGUAGES } from './i18n.js';
 import { translatePage } from './translate-page.js';
 import { demoClock, demoYesterday } from './demo-clock.js';
 import * as play from './demo-tour.js';
-import './dim.js';
+import * as dim from './dim.js';
+import { parseTickersText, formatTickerParam, testBrokerFileOffline } from './demo-tickers.js';
 import * as sky from './sky.js';
 import layers from './layers.js';
 import { plus } from './plus.js';
@@ -200,19 +204,60 @@ const DAY_T = new Float32Array(N * 6),
   CREST = new Float32Array(5),
   CONTRIBUTION = new Float32Array(8);
 {
-  // the five preceding trading days: the same kind of curve as today, but finished
-  const END = FIVE_DAYS,
-    r = (k) => rng(k * 97 + 13); /* the results of the days in percent, oldest first */
+  // the five preceding trading days: initialized from PAST_CURVES (FX + ex-div aware endpoints, upgraded to archived intraday curves when available)
   for (let k = 0; k < 5; k++) {
-    const q = r(k),
-      w = [0];
-    for (let i = 1; i < N; i++) w.push(w[i - 1] + (q() + q() - 1) * 0.27);
-    for (let i = 0; i < N; i++) DAY_T[k * N + i] = w[i] + ((END[k] - w[N - 1]) * i) / (N - 1);
-    CREST[k] = clamp(END[k] / 3);
+    const c = PAST_CURVES[k];
+    for (let i = 0; i < N; i++) DAY_T[k * N + i] = c[i];
+    CREST[k] = clamp(c[N - 1] / 3);
   }
 }
 let dayVer = 0,
-  dayUploaded = false;
+  dayUploaded = false,
+  pastKey = '';
+function applyPastCurves(curves) {
+  if (!Array.isArray(curves) || !curves.length) return;
+  const list = curves.slice(-5),
+    key = list
+      .map((c) => (Array.isArray(c) ? c.length + ':' + c.at(-1) : c?.day || c?.curve?.length || ''))
+      .join('|');
+  if (key === pastKey) return;
+  pastKey = key;
+  const hasSnapshots = list.some((c) => c && typeof c === 'object' && !Array.isArray(c) && c.stocks);
+  if (hasSnapshots) {
+    setPastCurves(list);
+    for (let row = 0; row < 5; row++) {
+      const c = PAST_CURVES[row];
+      for (let i = 0; i < N; i++) DAY_T[row * N + i] = Number.isFinite(c[i]) ? c[i] : 0;
+      CREST[row] = clamp((Number.isFinite(c[N - 1]) ? c[N - 1] : FIVE_DAYS[row]) / 3);
+    }
+    dayUploaded = false;
+    upDay();
+    return;
+  }
+  const offset = 5 - list.length;
+  let updated = false;
+  for (let idx = 0; idx < list.length; idx++) {
+    const raw = list[idx],
+      arr = Array.isArray(raw) ? raw : Array.isArray(raw?.curve) ? raw.curve : null;
+    if (!arr?.length) continue;
+    const row = offset + idx,
+      lastIdx = arr.length - 1;
+    for (let i = 0; i < N; i++) {
+      const pos = (i / (N - 1)) * lastIdx,
+        a = Math.floor(pos),
+        b = Math.min(lastIdx, a + 1),
+        v = arr[a] + (arr[b] - arr[a]) * (pos - a);
+      DAY_T[row * N + i] = Number.isFinite(v) ? v : 0;
+    }
+    const endVal = Number.isFinite(arr[lastIdx]) ? arr[lastIdx] : FIVE_DAYS[row];
+    CREST[row] = clamp(endVal / 3);
+    updated = true;
+  }
+  if (updated) {
+    dayUploaded = false;
+    upDay();
+  }
+}
 const upDay = () => {
   const k = Math.round(tOf(hour()) * (N - 1)),
     v = dayPct(hour()),
@@ -284,16 +329,32 @@ if (OTHERS) {
 /* helpers for the text of the suggestions */
 export const O = (k) => `<span data-o="${k}"></span>`,
   TRI = (k) => `<b class="tri" data-s="${k}"></b>`;
-/* if the prices are old, it says how old they are */
+/* if the prices are old, it says how old they are; from an earlier calendar day it includes the weekday */
 const staleText = () => (NH && WAITING ? tx('prices.wait') : oldText());
-const oldText = () =>
-  NH &&
-  current.trade &&
-  feed.age() > (current.session === 'night' || (followed() && current.session !== 'day') ? 18e5 : 9e5)
-    ? feed.latest()?.fetched
-      ? tx('prices.at', { time: localTime(feed.latest().fetched).clock })
-      : tx('prices.wait')
-    : '';
+const oldText = () => {
+  if (
+    !NH ||
+    !current.trade ||
+    feed.age() <= (current.session === 'night' || (followed() && current.session !== 'day') ? 18e5 : 9e5)
+  )
+    return '';
+  const ts = feed.latest()?.fetched ?? feed.latest()?.time;
+  if (!ts) return tx('prices.wait');
+  const at = localTime(ts),
+    nowLocal = localTime(feed.clock());
+  if (at.date !== nowLocal.date) {
+    const tz = settings.get().timeZone,
+      dayName = new Intl.DateTimeFormat(locale(), { weekday: 'long', ...(tz ? { timeZone: tz } : {}) }).format(
+        new Date(ts),
+      );
+    return tx('prices.dayAt', { day: dayName, time: at.clock });
+  }
+  return tx('prices.at', { time: at.clock });
+};
+const syncStaleOpacity = () => {
+  const e = $('clockX');
+  if (e) e.style.opacity = LIVE && staleText() ? '0.72' : '';
+};
 export const clockText = () =>
   LIVE
     ? { time: current.clock, name: current.name, next: staleText() || current.next }
@@ -324,6 +385,7 @@ function paint(wait = 0) {
   stage.style.setProperty('--wait', wait + 'ms');
   sv.innerHTML = '';
   ui.innerHTML = wk() ? d.weekendHtml(ctx()) : d.weekdayHtml(ctx());
+  syncStaleOpacity();
   measure(FONT);
   odos = [...ui.querySelectorAll('[data-o]')].map((e) => new Odo(e, ...GET[e.dataset.o]));
   signs();
@@ -742,6 +804,23 @@ let specialNow = '',
   ruleNow = ''; /* ruleNow: the day's own element, also while a theme or a guest has the board */
 /* what is worth knowing on a quite ordinary day: the morning after, how yesterday went, and that there are earnings tomorrow */
 /* in this order: what is about to happen, how it closed, why the sign is another, a best day or a streak, and at night how yesterday went */
+function dominantForeignCurrency() {
+  const base = getBase(),
+    totals = new Map();
+  for (const h of HOLD) {
+    if (h.v && h.v !== base && h.value > 0) totals.set(h.v, (totals.get(h.v) || 0) + h.value);
+  }
+  let best = null,
+    bestVal = 0;
+  for (const [cur, val] of totals) {
+    if (val > bestVal) {
+      best = cur;
+      bestVal = val;
+    }
+  }
+  const cur = best || (FOREIGN.length === 1 ? FOREIGN[0] : null);
+  return cur && hasText('effect.' + cur) ? cur : 'any';
+}
 function quietRow() {
   const own = () => remembered.quietLine(LIVE, pctNow);
   if (night()) {
@@ -760,16 +839,16 @@ function quietRow() {
     if (Math.abs(c - pctNow) >= 0.05)
       /* otherwise it is the big number once more */ return tx('row.closed', { percent: P1(c) });
   }
-  if (
-    LIVE &&
-    LOCAL !== null &&
-    Math.sign(LOCAL) !== Math.sign(pctNow) &&
-    Math.min(Math.abs(LOCAL), Math.abs(pctNow)) > 0.1
-  )
-    return tx('row.currency', {
-      currency: tx('effect.' + (FOREIGN.length === 1 && hasText('effect.' + FOREIGN[0]) ? FOREIGN[0] : 'any')),
-      percent: P1(pctNow - LOCAL),
-    });
+  if (LIVE && LOCAL !== null) {
+    const fxDiff = pctNow - LOCAL,
+      flipped = Math.sign(LOCAL) !== Math.sign(pctNow) && Math.min(Math.abs(LOCAL), Math.abs(pctNow)) > 0.1,
+      strong = Math.abs(fxDiff) >= 0.75;
+    if (flipped || strong)
+      return tx('row.currency', {
+        currency: tx('effect.' + dominantForeignCurrency()),
+        percent: P1(fxDiff),
+      });
+  }
   return own();
 }
 function nextDate(d) {
@@ -785,7 +864,7 @@ const reports = {
   status: (t) =>
     LIVE
       ? reportStatus({
-          entry: yahoo()[symOf(t)],
+          entry: ownEarning(t, current.day) || yahoo()[symOf(t)],
           out: cameOut(t),
           day: current.day,
           now: feed.clock(),
@@ -1150,9 +1229,42 @@ function extra(we, k, dt) {
 }
 /* ---- controls ---- */
 /* a button switches the board to test numbers. After ten minutes without a press it is back at right now */
-let back = 0;
+let back = 0,
+  weekendPreview = false,
+  weekendPreviewTimer = 0;
+function clearWeekendPreview() {
+  clearTimeout(weekendPreviewTimer);
+  weekendPreviewTimer = 0;
+  weekendPreview = false;
+}
+function showWeekendPreview(minutes = 5) {
+  const mins = typeof minutes === 'number' && Number.isFinite(minutes) ? minutes : 5;
+  clearTimeout(weekendPreviewTimer);
+  weekendPreviewTimer = 0;
+  if (mins <= 0) {
+    if (!weekendPreview) return;
+    weekendPreview = false;
+    if (LIVE) follow();
+    return;
+  }
+  if (!LIVE || !current.trade || !NH) return;
+  const ms = Math.max(1000, Math.min(60, mins) * 60e3);
+  weekendPreview = true;
+  weekendPreviewTimer = setTimeout(() => {
+    clearWeekendPreview();
+    if (LIVE) follow();
+  }, ms);
+  if (st.view !== 'weekend') {
+    follow();
+    if (st.run) grow = { t: -0.5, d: 8, slow: true };
+  } else if (st.run && !grow) {
+    grow = { t: 0, d: 12, slow: true };
+    paint();
+  }
+}
 const canLive = () => !!feed.latest() || (SERVER && !EXAMPLE);
 function go(o) {
+  clearWeekendPreview();
   if (LIVE) {
     LIVE = false;
     if (!('time' in o)) o = { time: 'day', ...o };
@@ -1202,6 +1314,7 @@ function go(o) {
 /* right now: clock, prices, season and special days are the real ones */
 function live() {
   if (!canLive()) return;
+  clearWeekendPreview();
   clearTimeout(back);
   endTour();
   played = null;
@@ -1221,6 +1334,7 @@ function writeClock() {
     const e = $(i);
     if (e && e.textContent !== c[k]) e.textContent = c[k];
   }
+  syncStaleOpacity();
 }
 /* follows the clock and the latest prices. When it becomes a new trading day, the whole board is fetched again, so the history is new too */
 let firstDay = '',
@@ -1238,7 +1352,22 @@ const invalidateCurve = () => {
   lastUpK = -1;
 };
 /* prices the page did not have when it was drawn: the first ones for a stock, or fresher closes. In the weekend and while waiting the page starts over with them */
-if (SERVER) hear('prices', () => (newPrices = true));
+if (SERVER) {
+  hear('prices', () => (newPrices = true));
+  hear('weekend', (m) => {
+    try {
+      const data = JSON.parse(m.data);
+      showWeekendPreview(data?.minutes);
+    } catch {
+      showWeekendPreview(5);
+    }
+  });
+  hear('dim', (m) => {
+    try {
+      dim.setDimTonight(JSON.parse(m.data));
+    } catch {}
+  });
+}
 function follow(everything = false) {
   if (!LIVE) return;
   current = status(feed.clock());
@@ -1247,7 +1376,7 @@ function follow(everything = false) {
   if (newPrices && (WAITING || !current.trade) && !document.body.classList.contains('settings-open'))
     wall.restart(true);
   if (document.hidden && !everything) return;
-  const v = current.trade && NH ? 'weekday' : 'weekend',
+  const v = current.trade && NH && !weekendPreview ? 'weekday' : 'weekend',
     vs = st.view !== v,
     ts = st.time !== current.sky;
   if (ts && st.time === 'morning' && current.sky === 'day' && !everything && st.run) bell = 0.001;
@@ -1357,6 +1486,63 @@ if (!SERVER) {
     };
     $('bL').append(b);
   }
+  /* static demo: try your own tickers via URL & test broker CSV/XLSX files 100% locally in the browser */
+  $('tryRow').hidden = false;
+  $('brokerRow').hidden = false;
+  const currentTickers = new URLSearchParams(location.search).get('tickers') || '';
+  $('tickersIn').value = currentTickers;
+  const buildTickerUrl = (raw) => {
+    const u = new URL(location.href),
+      trimmed = raw.trim();
+    if (!trimmed) {
+      u.searchParams.delete('tickers');
+      return u;
+    }
+    const items = parseTickersText(trimmed);
+    if (!items) return null;
+    u.searchParams.set('tickers', formatTickerParam(items));
+    return u;
+  };
+  const applyTickers = () => {
+    const u = buildTickerUrl($('tickersIn').value);
+    if (!u) {
+      $('tickersOut').textContent = tx('demo.tickers.invalid');
+      return;
+    }
+    location.assign(u);
+  };
+  $('tickersGo').onclick = applyTickers;
+  $('tickersIn').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyTickers();
+    }
+  });
+  $('tickersCopy').onclick = async () => {
+    const raw = $('tickersIn').value.trim() || currentTickers,
+      u = raw ? buildTickerUrl(raw) : new URL(location.href);
+    if (!u) {
+      $('tickersOut').textContent = tx('demo.tickers.invalid');
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(u.href);
+    } catch {}
+    $('tickersOut').textContent = tx('demo.tickers.copied');
+  };
+  $('brokerPick').onclick = () => $('brokerFile').click();
+  $('brokerFile').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await testBrokerFileOffline(file);
+    $('brokerOut').textContent =
+      res.status === 'recognized'
+        ? tx('demo.broker.ok', { broker: res.broker, rows: res.rows, trades: res.trades })
+        : res.status === 'needs-mapping'
+          ? tx('demo.broker.map', { rows: res.rows })
+          : tx('demo.broker.unknown');
+  };
 }
 $('live').onclick = live;
 $('res').oninput = (e) => {
@@ -1881,10 +2067,17 @@ if (q.has('shot')) {
 if (q.has('sequence')) sequence.play(q.get('sequence'), +q.get('start') || 0);
 seasonNow();
 /* if there is a server with real prices, the board starts at right now. An address with choices in it starts in the demo */
+const syncFeedExtras = () => {
+  const dt = feed.dimTonight?.() ?? feed.latest()?.dimTonight;
+  if (dt) dim.setDimTonight(dt);
+  const pc = feed.pastCurves?.() ?? feed.latest()?.pastCurves;
+  if (pc?.length) applyPastCurves(pc);
+};
 if (
   !['view', 'time', 'result', 'special', 'season', 'shot', 'sequence', 'example'].some((k) => q.has(k)) &&
   (await feed.start())
 ) {
+  syncFeedExtras();
   if (canLive()) live();
   else {
     const f = () => {
@@ -1899,7 +2092,10 @@ const haveLive = () => {
   $('live').hidden = !canLive();
 };
 haveLive();
-feed.listen(haveLive);
+feed.listen(() => {
+  haveLive();
+  syncFeedExtras();
+});
 now = tOf(hour());
 setCurve();
 upDay();

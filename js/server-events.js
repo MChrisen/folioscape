@@ -1,4 +1,4 @@
-// What the server tells the page while it is open: 'portfolio', 'saved', 'day', 'prices', 'guest', 'ping' and 'reload'. One connection for the whole page, whoever listens,
+// What the server tells the page while it is open: 'portfolio', 'saved', 'day', 'prices', 'guest', 'weekend', 'dim', 'ping' and 'reload'. One connection for the whole page, whoever listens,
 // because a browser only opens six to the same server, and the other tabs and the page's own questions need theirs.
 import { restart } from './screen.js';
 export const SILENT_MS = 75e3;

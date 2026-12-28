@@ -223,6 +223,35 @@ test('stock details can hide/show a stock on the board, and earnings shows cold-
   assert.doesNotMatch(layers(), /hidden-tag/);
   assert.equal(root.querySelector('.line').hidden, true);
 });
+test('clicking See the board with unsaved changes opens a confirmation sheet instead of losing drafts', () => {
+  P._.draft.hidden = { 'SYM:ZZZ': true };
+  let dialogEl = null;
+  const origCreate = doc.createElement;
+  doc.createElement = () => {
+    const el = new El();
+    el.showModal = () => {};
+    el.close = () => {};
+    dialogEl = el;
+    return el;
+  };
+  const link = { getAttribute: () => 'index.html' },
+    was = root.contains;
+  root.contains = (x) => x === link || was(x);
+  let prevented = false;
+  const ev = new Event('click');
+  ev.preventDefault = () => {
+    prevented = true;
+  };
+  Object.defineProperty(ev, 'target', { value: { closest: (q) => (q === 'a[data-board-link]' ? link : null) } });
+  root.dispatchEvent(ev);
+  root.contains = was;
+  doc.createElement = origCreate;
+  assert.equal(prevented, true);
+  assert.ok(dialogEl);
+  assert.match(dialogEl.innerHTML, /You have unsaved changes/);
+  assert.match(dialogEl.innerHTML, /Save and see the board/);
+  delete P._.draft.hidden['SYM:ZZZ'];
+});
 test('PIN inputs allow alphanumeric characters and offer a show/hide toggle', async () => {
   let dialogEl = null;
   const origCreate = doc.createElement;

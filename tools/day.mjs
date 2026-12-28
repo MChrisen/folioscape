@@ -3,6 +3,7 @@
 //   quote  the very latest price and the next report date. It requires a small key, which is fetched first. If it does not work, spark manages alone
 import { times, tradeDate, tradingDay, previousDay, nextDay, status, followed, T5 } from '../js/time.js';
 import { normal } from '../js/currency.js';
+import { marketOfSymbol } from '../js/markets.js';
 export const YAHOO_UA = 'Mozilla/5.0',
   YAHOO_HOSTS = ['https://query1.finance.yahoo.com/', 'https://query2.finance.yahoo.com/'];
 const UA = { 'User-Agent': YAHOO_UA },
@@ -206,8 +207,8 @@ export function collectSpark(answer, day, now = Date.now()) {
   return out;
 }
 /** A report on a weekend or a holiday belongs to the next trading day, and that is also the day the market answers */
-export const earningsDay = (d, before = false) =>
-  tradingDay(d) ? { date: d, before } : { date: nextDay(d), before: true };
+export const earningsDay = (d, before = false, code) =>
+  tradingDay(d, code) ? { date: d, before } : { date: nextDay(d, code), before: true };
 /* Yahoo has a time for American companies, 8.30 or 16.00 in New York, and it only means "before the opening" and "after the close". For others it is a filler */
 const when = (sym, ms) => {
   const d = tradeDate(ms),
@@ -265,7 +266,7 @@ export function collectQuote(answer, day, now = Date.now()) {
       ...(rg
         ? {
             earnings: {
-              ...earningsDay(tradeDate(rg), rg < times(tradeDate(rg)).open),
+              ...earningsDay(tradeDate(rg), rg < times(tradeDate(rg)).open, marketOfSymbol(a.symbol)),
               when: when(a.symbol, rg),
               estimate: isEstimate(a, rg, now),
             },
@@ -298,7 +299,7 @@ export function collectCalendar(answer, sym = '', now = Date.now()) {
   const first = upcoming[0],
     estimate = Boolean(earn.isEarningsDateEstimate || raw.length > 1);
   return {
-    ...earningsDay(first.date, first.hasTime ? first.ms < times(first.date).open : false),
+    ...earningsDay(first.date, first.hasTime ? first.ms < times(first.date).open : false, sym ? marketOfSymbol(sym) : undefined),
     when: first.hasTime ? when(sym, first.ms) : null,
     estimate,
   };

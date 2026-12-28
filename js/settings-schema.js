@@ -4,6 +4,7 @@
 import { LANGUAGES } from './i18n.js';
 import { BASES } from './currency.js';
 import { FLAGS } from './flags.js';
+import { market } from './markets.js';
 const oneOf =
     (...v) =>
     (x) =>
@@ -32,6 +33,27 @@ const AUTO = {
   },
   SWITCH = { christmas: true, visitors: true, antics: true, nightDim: false };
 export const NAME_MAX = 30;
+export const DIM_DEFAULT = { start: 23, end: 6.5, strength: 0.55 };
+const validHour = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 24,
+  validStrength = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0.1 && x <= 0.9,
+  validMarket = (x) => x === 'US' || !!market(x),
+  validDay = (x) => x === '' || (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)),
+  cleanDim = (d) => {
+    const o = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+    return {
+      start: validHour(o.start) ? o.start : DIM_DEFAULT.start,
+      end: validHour(o.end) ? o.end : DIM_DEFAULT.end,
+      strength: validStrength(o.strength) ? Math.round(o.strength * 100) / 100 : DIM_DEFAULT.strength,
+    };
+  },
+  dimFault = (v) =>
+    v !== null &&
+    (typeof v !== 'object' ||
+      Array.isArray(v) ||
+      Object.keys(v).some((a) => !['start', 'end', 'strength'].includes(a)) ||
+      (v.start !== undefined && !validHour(v.start)) ||
+      (v.end !== undefined && !validHour(v.end)) ||
+      (v.strength !== undefined && !validStrength(v.strength)));
 const cleanName = (s) =>
   typeof s === 'string'
     ? s
@@ -45,6 +67,9 @@ export function clean(raw) {
     out = { version: 1, name: cleanName(o.name), auto: null };
   for (const k in AUTO) out[k] = o[k] != null && AUTO[k](o[k]) ? o[k] : null;
   for (const k in SWITCH) out[k] = typeof o[k] === 'boolean' ? o[k] : SWITCH[k];
+  out.dim = cleanDim(o.dim);
+  out.market = o.market != null && validMarket(o.market) ? o.market : null;
+  out.lastBackup = typeof o.lastBackup === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.lastBackup) ? o.lastBackup : '';
   if (o.auto && typeof o.auto === 'object') {
     const a = {};
     for (const k in AUTO) if (o.auto[k] != null && AUTO[k](o.auto[k])) a[k] = o.auto[k];
@@ -70,7 +95,13 @@ export function faults(raw) {
               ? v !== null && !AUTO[k](v)
               : k in SWITCH
                 ? typeof v !== 'boolean'
-                : true
+                : k === 'dim'
+                  ? dimFault(v)
+                  : k === 'market'
+                    ? v !== null && !validMarket(v)
+                    : k === 'lastBackup'
+                      ? v !== null && !validDay(v)
+                      : true
     )
       bad.push(k);
   }
@@ -183,6 +214,9 @@ export function resolve(raw, env, currency) {
   out.locale = own && own.length > 2 ? own : { da: 'da-DK', en: out.clock === '12' ? 'en-US' : 'en-GB' }[out.language];
   out.hour12 = out.clock === '12';
   for (const k in SWITCH) out[k] = s[k];
+  out.dim = s.dim;
+  out.market = s.market;
+  out.lastBackup = s.lastBackup;
   return out;
 }
 /** What an installation from before the settings existed has always shown. It keeps doing so until someone chooses otherwise */

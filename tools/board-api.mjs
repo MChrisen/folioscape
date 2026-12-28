@@ -5,7 +5,9 @@
 //   POST   /api/unlock {pin}   PUT /api/pin {pin | null}   POST /api/sessions/clear   POST /api/reload
 //   GET    /api/search?q=      GET /api/close?s=&d=
 //   POST   /api/fingerprint    account hashes in, keyed fingerprints out
-//   PUT    /api/guest {on: true | false}   guest mode for every screen. The state itself comes along with GET /api/portfolio and as the event `guest`
+//   PUT    /api/guest {on: true | false, indefinite?: boolean}   guest mode for every screen. The state itself comes along with GET /api/portfolio and as the event `guest`
+//   POST   /api/show-weekend {minutes?: 1..30}   shows the weekend panorama on connected screens
+//   PUT    /api/dim-tonight {on: boolean}        dims screens until 03:00 (in-memory, also returned in GET /api/day)
 //   PUT    /api/portfolio?was=   was: the `saved` of the portfolio the page started from, empty when there was none. 409 when it has been changed since
 //   DELETE /api/everything {confirm: true}
 // Guest mode opens no doors: a device that has not entered the PIN gets 401 for everything with an amount in it, whether the mode is on or off.
@@ -19,6 +21,8 @@ import { clean, faults, resolve, ORIGINAL } from '../js/settings-schema.js';
 import { portfolioFault, hasTrades, version } from '../js/portfolio/validate.js';
 import { keyState, needsKeys, newSalt, fingerprint } from '../js/portfolio/fingerprint.js';
 import { pair } from '../js/currency.js';
+import { nextAt } from '../js/time.js';
+import { ENDS_AT } from '../js/guest.js';
 export const ACTIVE_TTL = 6 * 36e5,
   SOLD_TTL = 7 * 864e5;
 /** Returns a symbol -> TTL lookup: active holdings & FX pairs use ACTIVE_TTL (6h); sold-only symbols use SOLD_TTL (7d) */
@@ -74,12 +78,19 @@ export async function createBoard({
   }
   settings = clean(settings);
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone,
+    zone = () => resolve(settings, { timeZone: here }).timeZone,
     guest = await createGuest({
       file: at('guest.json'),
-      zone: () => resolve(settings, { timeZone: here }).timeZone,
+      zone,
       now,
       tell: (s) => send('guest', s),
     });
+  let dimUntil = 0;
+  const dimTonight = () => {
+    const on = dimUntil > now();
+    if (!on) dimUntil = 0;
+    return { on, until: on ? dimUntil : null };
+  };
   const base = () => resolve(settings, {}).base;
   /** The symbols whose prices are needed. live: the shares and today's exchange rates. all: also what has been sold, for the history, and the currencies the money in the files is in. currencyOf(symbol) knows what a share is priced in, when it has been fetched before */
   async function symbols(state, valid, currencyOf) {
@@ -176,9 +187,38 @@ export async function createBoard({
       return { ok: true };
     },
     'PUT /api/guest': async (q) => {
+      const { on, indefinite } = await body(q);
+      if (typeof on !== 'boolean') throw refuse('invalid', 400);
+      return inTurn(() => guest.set(on, { indefinite: Boolean(indefinite) }));
+    },
+    'POST /api/show-weekend': async (q) => {
+      let raw = 5;
+      if (/^application\/json\b/.test(q.headers['content-type'] || '')) {
+        const text = await readBody(q);
+        if (text.trim()) {
+          let b;
+          try {
+            b = JSON.parse(text);
+          } catch (e) {
+            throw refuse('unreadable', e.code || 400);
+          }
+          if (!b || typeof b !== 'object') throw refuse('invalid', 400);
+          if (b.minutes != null && b.minutes !== '') raw = Number(b.minutes);
+        }
+      } else {
+        q.resume?.();
+      }
+      const minutes = Number.isFinite(raw) ? Math.min(30, Math.max(1, Math.round(raw))) : 5;
+      send('weekend', { minutes });
+      return { ok: true, minutes };
+    },
+    'PUT /api/dim-tonight': async (q) => {
       const { on } = await body(q);
       if (typeof on !== 'boolean') throw refuse('invalid', 400);
-      return inTurn(() => guest.set(on));
+      dimUntil = on ? nextAt(now(), ENDS_AT, zone()) : 0;
+      const next = dimTonight();
+      send('dim', next);
+      return next;
     },
     'GET /api/search': async (q, r, u) => ({ results: await lookup.search(u.searchParams.get('q')) }),
     'GET /api/close': async (q, r, u) => ({
@@ -221,6 +261,10 @@ export async function createBoard({
         settings = clean({});
         access.forget();
         await guest.set(false);
+        if (dimUntil) {
+          dimUntil = 0;
+          send('dim', { on: false, until: null });
+        }
         salt = newSalt();
         await fs.writeFile(SALT, salt + '\n', { mode: 0o600 });
         await onForget();
@@ -251,5 +295,14 @@ export async function createBoard({
       return true;
     }
   }
-  return { handle, portfolio, symbols, base, access, guest: guest.state };
+  return {
+    handle,
+    portfolio,
+    symbols,
+    base,
+    market: () => settings.market || null,
+    access,
+    guest: guest.state,
+    dimTonight,
+  };
 }

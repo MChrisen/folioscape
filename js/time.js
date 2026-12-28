@@ -114,20 +114,21 @@ export const useMarket = (code) => {
   },
   followed = () => CODE;
 /** which holiday is it? A key from js/i18n (holiday.…), or null */
-export const holiday = (d) => {
-    const y = +d.slice(0, 4);
-    return (MK ? (closed[CODE + y] ??= closedDays(CODE, y, easter(y))) : calendar(y).h)[d] || null;
+export const holiday = (d, code = CODE) => {
+    const m = code ? market(code) : null,
+      y = +d.slice(0, 4);
+    return (m ? (closed[code + y] ??= closedDays(code, y, easter(y))) : calendar(y).h)[d] || null;
   },
-  halfDay = (d) => !MK && calendar(+d.slice(0, 4)).half.has(d);
-export const tradingDay = (d) => weekday(d) > 0 && weekday(d) < 6 && !holiday(d);
-export const nextDay = (d) => {
+  halfDay = (d, code = CODE) => !code && calendar(+d.slice(0, 4)).half.has(d);
+export const tradingDay = (d, code = CODE) => weekday(d) > 0 && weekday(d) < 6 && !holiday(d, code);
+export const nextDay = (d, code = CODE) => {
     do d = plus(d, 1);
-    while (!tradingDay(d));
+    while (!tradingDay(d, code));
     return d;
   },
-  previousDay = (d) => {
+  previousDay = (d, code = CODE) => {
     do d = plus(d, -1);
-    while (!tradingDay(d));
+    while (!tradingDay(d, code));
     return d;
   };
 /** the trading date: changes at 9 p.m. in New York, 03:00 here in Denmark, and not at midnight */

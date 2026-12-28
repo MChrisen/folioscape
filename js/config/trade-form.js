@@ -11,7 +11,16 @@ const today = () => new Date().toLocaleDateString('sv-SE'),
     num(x, 0, most)
       .replace(lang() === 'da' ? /\./g : /,/g, '')
       .replace('−', '-');
-/** opts: {market, accounts: [ids], owned: [{sym, name, isin}], trade: one to change, preset: {kind, share, date, account}, save(trade), remove(id)} */
+/** Current held quantity for a share from the owned list, or 0 when not held */
+export function heldFor(share, owned = []) {
+  if (!share) return 0;
+  const hit = owned.find(
+    (o) => (share.isin && o.isin === share.isin) || (share.sym && o.sym && o.sym === share.sym),
+  );
+  const q = Number(hit?.quantity ?? share.quantity ?? 0);
+  return Number.isFinite(q) && q > 0 ? q : 0;
+}
+/** opts: {market, accounts: [ids], owned: [{sym, name, isin, quantity}], trade: one to change, preset: {kind, share, date, account}, save(trade), remove(id)} */
 export function tradeForm(root, { market, accounts = [], owned = [], trade = null, preset = {}, save, remove }) {
   const base = getBase(),
     old = trade,
@@ -35,7 +44,7 @@ export function tradeForm(root, { market, accounts = [], owned = [], trade = nul
   <p class="muted" data-holdhint hidden>${t('trade.hold.hint')}</p>
   <div class="field search"><label for="tf-q">${t('trade.share')}</label><div data-share></div><span class="answer" data-err="share" role="alert"></span></div>
   <div class="three"><div class="field" data-datebox><label for="tf-date"></label><input id="tf-date" name="date" type="date" max="${today()}" min="1950-01-01" value="${esc(old ? old.date || '' : preset.date || (S.kind === 'hold' ? '' : today()))}"><span class="answer" data-err="date" role="alert"></span></div>
-   <div class="field"><label for="tf-n">${t('trade.quantity')}</label><input id="tf-n" name="quantity" inputmode="decimal" value="${old ? plain(old.quantity, 10) : ''}"><span class="answer" data-err="quantity" role="alert"></span></div>
+   <div class="field"><label for="tf-n">${t('trade.quantity')}</label><input id="tf-n" name="quantity" inputmode="decimal" value="${old ? plain(old.quantity, 10) : ''}"><span class="held-hint muted" data-held hidden></span><span class="answer" data-err="quantity" role="alert"></span></div>
    <div class="field"><label for="tf-p"></label><span class="together"><input id="tf-p" name="price" inputmode="decimal" value="${old ? plain(old.price, 8) : ''}"><select name="currency" aria-label="${t('trade.currency')}"></select></span><span class="answer" data-err="price" role="alert"></span></div></div>
   <p class="muted hint" data-hint></p>
   <details${more ? ' open' : ''}><summary>${t('trade.more')}</summary><div class="three"><div class="field"><label for="tf-f">${t('trade.fee')}</label><span class="together"><input id="tf-f" name="fee" inputmode="decimal" value="${old?.fee ? plain(old.fee, 4) : ''}"><select name="feeCurrency" aria-label="${t('trade.feeCurrency')}"></select></span><span class="answer" data-err="fee" role="alert"></span></div>
@@ -288,12 +297,23 @@ export function tradeForm(root, { market, accounts = [], owned = [], trade = nul
       .filter(Boolean)
       .join(' · ');
   }
+  function updateHeld() {
+    const box = D.$('[data-held]');
+    if (!box) return;
+    const held = !old && S.kind === 'sell' ? heldFor(S.share, owned) : 0;
+    box.hidden = !(held > 0);
+    box.innerHTML =
+      held > 0
+        ? `<span>${esc(t('trade.held', { count: shares(held) }))}</span> <button type="button" class="text sell-all" data-sell-all>${t('trade.sellAll')}</button>`
+        : '';
+  }
   function refresh() {
     S.kind = E.kind.value;
     const hold = S.kind === 'hold';
     D.$('[data-holdhint]').hidden = !hold;
     D.$('label[for=tf-date]').textContent = t(hold ? 'trade.dateOptional' : 'trade.date');
     D.$('label[for=tf-p]').textContent = t(hold ? 'trade.average' : 'trade.price');
+    updateHeld();
     currencies();
     S.changed = false;
     const c = cur();
@@ -301,6 +321,15 @@ export function tradeForm(root, { market, accounts = [], owned = [], trade = nul
     D.$('label[for=tf-r]').textContent = t('trade.rate', { from: symbol(c), to: symbol(base) });
     suggest();
   }
+  f.addEventListener('click', (e) => {
+    if (!e.target?.closest?.('[data-sell-all]')) return;
+    const held = !old && S.kind === 'sell' ? heldFor(S.share, owned) : 0;
+    if (!(held > 0)) return;
+    E.quantity.value = plain(held, 10);
+    err('quantity', '');
+    hints();
+    E.quantity.focus();
+  });
   f.addEventListener('change', (e) => {
     const n = e.target.name;
     if (n === 'kind') {

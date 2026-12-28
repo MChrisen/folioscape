@@ -1,9 +1,10 @@
 // The lower part of the settings page: how the board looks and counts, special days, the PIN, and the backup. Every choice here takes effect at once.
-import { t, LANGUAGES, clock, num } from '../i18n.js';
+import { t, LANGUAGES, clock, num, date as dateText } from '../i18n.js';
 import { BASES } from '../currency.js';
 import { FLAGS } from '../flags.js';
+import { MARKET_CHOICES } from '../markets.js';
 import * as settings from '../settings.js';
-import { NAME_MAX, clean } from '../settings-schema.js';
+import { NAME_MAX, DIM_DEFAULT, clean } from '../settings-schema.js';
 import { portfolioFault } from '../portfolio/validate.js';
 import { times, nextDay, localTime } from '../time.js';
 import { SERVER, setPin, forget } from '../portfolio/store.js';
@@ -38,6 +39,7 @@ export const currencyName = (c) => `${t('currency.' + c)} (${c})`;
 const valueName = {
   language: (v) => LANGUAGES[v],
   base: currencyName,
+  market: (v) => t('market.' + v),
   timeZone: zoneName,
   clock: (v) => t('clock.' + v),
   hemisphere: (v) => t('hemisphere.' + v),
@@ -46,6 +48,7 @@ const valueName = {
 const choices = {
   language: () => Object.keys(LANGUAGES),
   base: () => BASES,
+  market: () => MARKET_CHOICES,
   timeZone: () => {
     const now = settings.get().timeZone,
       z = zones();
@@ -58,13 +61,49 @@ const choices = {
 function select(k) {
   const c = settings.chosen()[k],
     a = settings.auto()[k],
-    id = 'p-' + k;
-  return `<select id="${id}" data-f="${id}" data-pref="${k}">${options([['', t('automatic', { value: k === 'base' ? t('currency.' + a) : valueName[k](a) })], ...choices[k]().map((v) => [v, valueName[k](v)])], c)}</select>`;
+    id = 'p-' + k,
+    autoLabel =
+      k === 'market'
+        ? t('market.auto')
+        : t('automatic', { value: k === 'base' ? t('currency.' + a) : valueName[k](a) });
+  return `<select id="${id}" data-f="${id}" data-pref="${k}">${options([['', autoLabel], ...choices[k]().map((v) => [v, valueName[k](v)])], c)}</select>`;
 }
+const clockFloat = (h) => clock(Math.floor(h) % 24, Math.round((h % 1) * 60)),
+  DIM_START = [20, 21, 21.5, 22, 22.5, 23, 23.5, 0],
+  DIM_END = [5, 5.5, 6, 6.5, 7, 7.5, 8],
+  DIM_STRENGTH = [
+    [0.35, 'dim.subtle'],
+    [0.55, 'dim.medium'],
+    [0.75, 'dim.deep'],
+  ];
+const dimValue = () => settings.get().dim || DIM_DEFAULT;
 const row = (k, note = '') =>
   `<li><label for="p-${k}">${t('pref.' + k)}</label>${k === 'name' ? `<input id="p-name" data-f="p-name" data-pref="name" maxlength="${NAME_MAX}" autocomplete="off" placeholder="${esc(t('portfolio'))}" value="${esc(settings.chosen().name)}">` : select(k)}${note ? `<p class="muted">${esc(note)}</p>` : ''}</li>`;
-const toggle = (k) =>
-  `<li><label class="toggle"><input type="checkbox" role="switch" data-f="p-${k}" data-pref="${k}"${settings.get()[k] ? ' checked' : ''}><span>${t('pref.' + k, { from: clock(23), to: clock(6, 30) })}</span></label></li>`;
+const toggle = (k) => {
+  const d = dimValue();
+  return `<li><label class="toggle"><input type="checkbox" role="switch" data-f="p-${k}" data-pref="${k}"${settings.get()[k] ? ' checked' : ''}><span>${t('pref.' + k, { from: clockFloat(d.start), to: clockFloat(d.end) })}</span></label></li>`;
+};
+function dimControls() {
+  if (!settings.get().nightDim) return '';
+  const d = dimValue(),
+    starts = DIM_START.includes(d.start) ? DIM_START : [d.start, ...DIM_START],
+    ends = DIM_END.includes(d.end) ? DIM_END : [d.end, ...DIM_END],
+    strengths = DIM_STRENGTH.some(([v]) => Math.abs(v - d.strength) < 0.01)
+      ? DIM_STRENGTH
+      : [[d.strength, ''], ...DIM_STRENGTH];
+  return `<div class="dim-controls"><label><span>${t('dim.start')}</span><select data-f="dim-start" data-dim="start">${options(starts.map((h) => [h, clockFloat(h)]), d.start)}</select></label><label><span>${t('dim.end')}</span><select data-f="dim-end" data-dim="end">${options(ends.map((h) => [h, clockFloat(h)]), d.end)}</select></label><label><span>${t('dim.strength')}</span><select data-f="dim-strength" data-dim="strength">${options(strengths.map(([v, k]) => [v, k ? t(k) : `${Math.round(v * 100)}%`]), d.strength)}</select></label></div>`;
+}
+function roomControls({ dimTonight = null, roomNote = null, roomBusy = false }) {
+  if (!SERVER) return '';
+  const dimmed = !!dimTonight?.on;
+  return `<div class="room-controls"><p class="buttons"><button type="button" class="pill${dimmed ? ' is-active' : ''}" data-g="dimTonight" data-f="dimTonight" aria-pressed="${dimmed}"${roomBusy ? ' disabled' : ''}>${t(dimmed ? 'room.dimTonightOn' : 'room.dimTonight')}</button><button type="button" data-g="showWeekend" data-f="showWeekend"${roomBusy ? ' disabled' : ''}>${t('room.showWeekend')}</button></p>${noteHtml(roomNote)}</div>`;
+}
+const BACKUP_DAYS = 90;
+export const isBackupDue = (lastBackup, now = Date.now()) => {
+  if (!lastBackup) return true;
+  const ms = Date.parse(lastBackup + 'T00:00Z');
+  return !Number.isFinite(ms) || now - ms > BACKUP_DAYS * 864e5;
+};
 
 const span = (sec) => {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -113,21 +152,38 @@ function healthSection({ health, reloadNote, systemOpen, reloading }) {
 export function preferencesHtml({
   approx = null,
   problem = '',
+  prefSaved = false,
   health = null,
   pinNote = null,
   reloadNote = null,
+  roomNote = null,
+  dimTonight = null,
+  roomBusy = false,
+  backupDue = false,
   systemOpen = false,
   clearing = false,
   reloading = false,
 } = {}) {
-  const opens = localTime(times(nextDay(new Date().toISOString().slice(0, 10))).open).clock;
-  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('timeZone', t('pref.opens', { time: opens }))}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul></div></section>
+  const opens = localTime(times(nextDay(new Date().toISOString().slice(0, 10))).open).clock,
+    lastBackup = settings.get().lastBackup || '';
+  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}${prefSaved && !problem ? `<p class="note muted pref-saved" role="status">${t('saved')}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', t('pref.opens', { time: opens }))}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ dimTonight, roomNote, roomBusy })}</div></section>
  <section aria-labelledby="i-days"><h2 id="i-days">${t('days')}</h2><div><ul class="toggle-list">${['visitors', 'antics', 'christmas'].map(toggle).join('')}</ul><ul class="choices">${row('flag')}</ul></div></section>
  ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p>${!settings.hasPin() && health?.lanOpenWithoutPin ? `<p class="notice">${t('pin.lanOpen')}</p>` : ''}<p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}
- ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p><p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}${healthSection({ health, reloadNote, systemOpen, reloading })}`;
+ ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p>${backupDue ? `<p class="muted backup-reminder">${lastBackup ? t('backup.old', { date: dateText(lastBackup, 'short') }) : t('backup.never')}</p>` : ''}<p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}${healthSection({ health, reloadNote, systemOpen, reloading })}`;
 }
 /** Stores one choice. Returns a message when it could not be stored */
 export async function choose(el) {
+  if (el.dataset.dim) {
+    const k = el.dataset.dim,
+      v = Number(el.value),
+      cur = settings.get().dim || DIM_DEFAULT;
+    try {
+      await settings.save({ dim: { ...cur, [k]: v } });
+      return '';
+    } catch (e) {
+      return reason(e);
+    }
+  }
   const k = el.dataset.pref,
     v = el.type === 'checkbox' ? el.checked : k === 'name' ? el.value.trim() : el.value || null;
   try {
@@ -204,17 +260,34 @@ export function forgetSheet(root, { copy, done }) {
 }
 
 /* ---- the backup: one JSON file with the trades and the settings, and no PIN ---- */
-export function backup(portfolio) {
-  const now = new Date().toISOString();
-  download(
-    `portfolio-${now.slice(0, 10)}.json`,
-    JSON.stringify(
+export async function backup(portfolio) {
+  const now = new Date().toISOString(),
+    day = now.slice(0, 10),
+    name = `portfolio-${day}.json`,
+    json = JSON.stringify(
       { kind: 'portfolio-backup', version: 1, saved: now, portfolio, settings: settings.chosen() },
       null,
       1,
-    ),
-    'application/json',
-  );
+    );
+  let shared = false;
+  if (typeof File === 'function' && globalThis.navigator?.canShare) {
+    const file = new File([json], name, { type: 'application/json' });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Folioscape' });
+        shared = true;
+      } catch (e) {
+        if (e?.name === 'AbortError') return { shared: false, cancelled: true };
+      }
+    }
+  }
+  if (!shared) download(name, json, 'application/json');
+  try {
+    await settings.save({ lastBackup: day });
+  } catch {
+    /* backup file itself already succeeded */
+  }
+  return { shared, cancelled: false, date: day };
 }
 /** → {portfolio, settings} or null when it is something else. Also reads a portfolio file taken straight from the data folder */
 export function readBackup(text) {

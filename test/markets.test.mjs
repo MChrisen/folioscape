@@ -2,8 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { status, holiday, tradingDay, tradeDate, nextDay, times, localTime, useMarket } from '../js/time.js';
-import { marketOf } from '../js/markets.js';
-import { pause } from '../tools/day.mjs';
+import { marketOf, resolveMarket, marketOfSymbol } from '../js/markets.js';
+import { reportsOn } from '../js/reports.js';
+import { portfolioFault } from '../js/portfolio/validate.js';
+import { clean, faults, resolve } from '../js/settings-schema.js';
+import { pause, earningsDay } from '../tools/day.mjs';
 const u = (s) => Date.parse(s),
   on = (code, fn) => {
     useMarket(code);
@@ -21,13 +24,30 @@ const u = (s) => Date.parse(s),
     }
     return h;
   };
-test('one US stock is enough for New York, and otherwise the most valuable market decides', () => {
+test('the largest share of portfolio value decides the market by default, and explicit choice overrides it', () => {
   assert.equal(
     marketOf([
       ['TSLA', 1],
       ['NOVO-B.CO', 99],
     ]),
+    'CO',
+    'a small US holding must not force a 99% Danish portfolio onto New York time',
+  );
+  assert.equal(
+    marketOf([
+      ['TSLA', 60],
+      ['NOVO-B.CO', 40],
+    ]),
     null,
+    'majority US value follows New York',
+  );
+  assert.equal(
+    marketOf([
+      ['TSLA', 50],
+      ['NOVO-B.CO', 50],
+    ]),
+    null,
+    'exact tie prefers New York deterministically',
   );
   assert.equal(
     marketOf([
@@ -40,6 +60,66 @@ test('one US stock is enough for New York, and otherwise the most valuable marke
   );
   assert.equal(marketOf([['0700.HK', 1]]), null);
   assert.equal(marketOf([]), null);
+
+  /* Explicit user preference in settings overrides largest-share default */
+  const mostlyDanish = [
+    ['TSLA', 10],
+    ['NOVO-B.CO', 90],
+  ];
+  assert.equal(resolveMarket(null, mostlyDanish), 'CO');
+  assert.equal(resolveMarket('US', mostlyDanish), null);
+  assert.equal(resolveMarket('DE', mostlyDanish), 'DE');
+  assert.equal(resolveMarket('ST', [['TSLA', 100]]), 'ST');
+  assert.equal(marketOfSymbol('NOVO-B.CO'), 'CO');
+  assert.equal(marketOfSymbol('TSLA'), null);
+  assert.equal(marketOfSymbol('USDDKK=X'), null);
+
+  /* Settings schema accepts null, 'US', and known exchange codes */
+  assert.deepEqual(faults({ market: null }), []);
+  assert.deepEqual(faults({ market: 'US' }), []);
+  assert.deepEqual(faults({ market: 'CO' }), []);
+  assert.deepEqual(faults({ market: 'MARS' }), ['market']);
+  assert.equal(clean({ market: 'CO' }).market, 'CO');
+  assert.equal(clean({ market: 'MARS' }).market, null);
+  assert.equal(resolve({ market: 'US' }, {}).market, 'US');
+});
+test('per-stock exchange calendar keeps earnings dates accurate across mixed markets without shifting the board clock', () => {
+  /* 2027-02-15 is US Presidents' Day (NYSE closed), while Copenhagen is open */
+  assert.deepEqual(earningsDay('2027-02-15', false, marketOfSymbol('NOVO-B.CO')), {
+    date: '2027-02-15',
+    before: false,
+  });
+  assert.deepEqual(earningsDay('2027-02-15', false, marketOfSymbol('AAPL')), {
+    date: '2027-02-16',
+    before: true,
+  });
+  assert.equal(reportsOn('2027-02-15', { own: '2027-02-15', market: 'CO' }), true);
+  assert.equal(reportsOn('2027-02-15', { own: '2027-02-15', market: null }), false);
+  assert.equal(reportsOn('2027-02-16', { own: '2027-02-15', market: null }), true);
+
+  /* Even when board follows Copenhagen, US stock earnings still respect NYSE holidays */
+  on('CO', () => {
+    assert.deepEqual(earningsDay('2027-02-15', false, marketOfSymbol('AAPL')), {
+      date: '2027-02-16',
+      before: true,
+    });
+    assert.deepEqual(earningsDay('2027-03-25', false, marketOfSymbol('NOVO-B.CO')), {
+      date: '2027-03-30',
+      before: true,
+    });
+    assert.deepEqual(earningsDay('2027-03-25', false, marketOfSymbol('AAPL')), {
+      date: '2027-03-25',
+      before: false,
+    });
+  });
+
+  /* Manual earnings accept {date, when} alongside plain YYYY-MM-DD strings */
+  const base = { version: 1, files: [], manual: [], mappings: {}, corrections: {}, hidden: {} };
+  assert.equal(portfolioFault({ ...base, earnings: { A: '2027-01-27', B: { date: '2027-01-27', when: 'before' }, C: { date: '2027-01-27', when: 'after' } } }), null);
+  assert.equal(portfolioFault({ ...base, earnings: { A: { date: '2027-01-27', when: 'noon' } } }), 'earnings');
+  assert.equal(reportsOn('2027-01-27', { own: { date: '2027-01-27', when: 'before' }, after: false }), true);
+  assert.equal(reportsOn('2027-01-27', { own: { date: '2027-01-27', when: 'before' }, after: true }), false);
+  assert.equal(reportsOn('2027-01-27', { own: { date: '2027-01-27', when: 'after' }, after: true }), true);
 });
 test('a Copenhagen day: closed, open, closed', () =>
   on('CO', () => {
