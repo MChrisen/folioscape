@@ -13,9 +13,9 @@ const SESSION = {
   day: ['open', 'close', 16, 0],
   evening: ['after', 'end', 20, 0],
 };
-/** part: night, morning, day or evening → {time, name, next} */
-export function demoClock(part, weekend = false) {
-  const [hour, saturday] = TIMES[part];
+/** part: night, morning, day or evening → {time, name, next}. hour: when the day is played, the hour on the board's day it has come to */
+export function demoClock(part, weekend = false, hour = TIMES[part][0]) {
+  const saturday = TIMES[part][1];
   if (weekend) {
     const next = opens(timeAt(SATURDAY, 12), MONDAY),
       name = t('demo.saturday');

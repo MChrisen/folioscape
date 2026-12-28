@@ -26,7 +26,10 @@ let stored = clean({}),
   locked = false,
   loading = null,
   asked = ((l) => (l in LANGUAGES ? l : null))(new URLSearchParams(globalThis.location?.search).get('lang'));
+/* the demo on the web looks the same to everybody: in English, in dollars and on New York time, like the pictures of it. Danish is a choice */
+const DEMO = { languages: ['en-US'], timeZone: 'America/New_York', hour12: true };
 const device = () => {
+  if (doc && !SERVER && (asked ?? stored.language ?? 'en') === 'en') return DEMO;
   const o = new Intl.DateTimeFormat(globalThis.navigator?.language, { hour: 'numeric' }).resolvedOptions();
   return { languages: [...(globalThis.navigator?.languages || [])], timeZone: o.timeZone, hour12: !!o.hour12 };
 };

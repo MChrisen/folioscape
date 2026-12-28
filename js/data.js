@@ -343,6 +343,16 @@ export function setDay(D, h, form = '', stars = []) {
   }
   sum();
 }
+/** A whole day decided beforehand. way(h): the portfolio's percent at each hour. The stocks share it as they usually do, with small swings of their own */
+export function setWholeDay(way) {
+  for (let j = 0; j < N; j++) {
+    const p = base.reduce((s, b, i) => s + b[j] * SHARE[i], 0),
+      D = way(hOf(j));
+    for (let i = 0; i < NH; i++) day.path[i][j] = D * B[i] + (base[i][j] - p) * 0.35;
+  }
+  day.jit.fill(0);
+  sum();
+}
 const valley = (u) => {
   const s = (a, b, x) => {
     x = clamp((x - a) / (b - a));

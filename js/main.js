@@ -27,6 +27,7 @@ import {
   sinceClose,
   PRICE_DAY,
   setDay,
+  setWholeDay,
   setRealDay,
   releaseDay,
   span as range,
@@ -53,6 +54,7 @@ import { unit, moneySigned, rollingStep } from './currency.js';
 import { t as tx, has as hasText, percent, date, lang, LANGUAGES } from './i18n.js';
 import { translatePage } from './translate-page.js';
 import { demoClock, demoYesterday } from './demo-clock.js';
+import * as play from './demo-tour.js';
 import './dim.js';
 import * as sky from './sky.js';
 import layers from './layers.js';
@@ -107,7 +109,9 @@ const seasonNow = () => {
 const EVERY_FRAME = new URLSearchParams(location.search).get('hz') === '60';
 let fast = false,
   T = 0,
-  tour = null,
+  tour = null /* what the demo is playing: {what: 'day' or 'scale', t: seconds} */,
+  played =
+    null /* the hour the played day has come to. It stays there when it is over, until something else is chosen */,
   week = WEEKS - 1,
   grow = null,
   cross = 0,
@@ -121,7 +125,7 @@ let fast = false,
 let aside = 0,
   campX = 0; /* where the last camp was: the trees keep clear of it until they are out of sight */
 const MX = () => NX() + aside;
-const hour = () => (LIVE && current.h !== null ? current.h : TIMES[st.time][0]),
+const hour = () => (LIVE && current.h !== null ? current.h : (played ?? TIMES[st.time][0])),
   P = {};
 // E: any colour or value glides softly towards its target
 export const E = (k, v, dt, r = 1.8) => {
@@ -273,7 +277,9 @@ const oldText = () =>
       : tx('prices.wait')
     : '';
 export const clockText = () =>
-  LIVE ? { time: current.clock, name: current.name, next: staleText() || current.next } : demoClock(st.time, wk());
+  LIVE
+    ? { time: current.clock, name: current.name, next: staleText() || current.next }
+    : demoClock(st.time, wk(), played === null || wk() ? undefined : Math.round(played * 12) / 12);
 /* a written number below zero, and not one that is rounded to it */
 const below = (s) => /^[^\d]*−/.test(s) && /[1-9]/.test(s);
 const signs = () => {
@@ -306,13 +312,12 @@ function paint(wait = 0) {
   press();
 }
 function press() {
-  $('grow').disabled = !wk();
   $('res').disabled = wk();
   $('res').value = st.result;
   $('resv').textContent = P1(st.result);
-  $('tour').setAttribute('aria-pressed', tour !== null);
+  $('playDay').setAttribute('aria-pressed', tour?.what === 'day');
+  $('playScale').setAttribute('aria-pressed', tour?.what === 'scale');
   $('res').setAttribute('aria-valuetext', P1(st.result));
-  for (const b of $('bM').children) b.disabled = wk();
   for (const b of ['bS', 'bR', 'bG', 'bGR', 'bGG'].flatMap((i) => [...$(i).children]))
     b.setAttribute(
       'aria-pressed',
@@ -324,7 +329,6 @@ function press() {
   for (const [b, k] of [
     ['bV', 'view'],
     ['bT', 'time'],
-    ['bM', 'result'],
   ])
     for (const e of $(b).children) e.setAttribute('aria-pressed', !LIVE && e.dataset.v === String(st[k]));
 }
@@ -650,6 +654,7 @@ const setCurve = () => {
     return setRealDay(D, hour());
   }
   releaseDay();
+  if (played !== null) return setWholeDay(play.typicalDay);
   setDay(
     goal(),
     hour(),
@@ -763,7 +768,10 @@ function specialDay(dt) {
               d: pctNow,
               low,
               record,
-              calm: long && !todays.visitors.length && !HOLD.every((x) => x.without) ? ah - al : 9,
+              calm:
+                long && tour?.what !== 'scale' && !todays.visitors.length && !HOLD.every((x) => x.without)
+                  ? ah - al
+                  : 9,
               now: ruleNow,
               night: night(),
               christmas: HT.christmas,
@@ -1060,6 +1068,7 @@ function go(o) {
     if (!('special' in o)) o = { special: '', ...o };
     DATE ??= null;
   }
+  tour = played = null;
   clearTimeout(back);
   if (canLive()) back = setTimeout(live, 6e5);
   const was = { ...st };
@@ -1098,12 +1107,23 @@ function go(o) {
 function live() {
   if (!canLive()) return;
   clearTimeout(back);
-  tour = null;
+  tour = played = null;
   LIVE = true;
   st.special = '';
   st.season = '';
   follow(true);
   wall.update();
+}
+function writeClock() {
+  const c = clockText();
+  for (const [i, k] of [
+    ['clockT', 'time'],
+    ['clockN', 'name'],
+    ['clockX', 'next'],
+  ]) {
+    const e = $(i);
+    if (e && e.textContent !== c[k]) e.textContent = c[k];
+  }
 }
 /* follows the clock and the latest prices. When it becomes a new trading day, the whole board is fetched again, so the history is new too */
 let firstDay = '',
@@ -1136,15 +1156,7 @@ function follow(everything = false) {
   if (!grow) week = WEEKS - 1;
   if (vs || everything || again) paint(vs ? 700 : 0);
   else {
-    const c = clockText();
-    for (const [i, k] of [
-      ['clockT', 'time'],
-      ['clockN', 'name'],
-      ['clockX', 'next'],
-    ]) {
-      const e = $(i);
-      if (e && e.textContent !== c[k]) e.textContent = c[k];
-    }
+    writeClock();
     for (const o of odos) o.set();
     signs();
   }
@@ -1170,7 +1182,6 @@ function mk(id, o, k) {
     b.dataset.v = v;
     b.textContent = name;
     b.onclick = () => {
-      tour = null;
       go({
         [k]: k === 'season' && st.season === v ? '' : v,
         ...((k === 'result' && FORM[st.special]) ||
@@ -1186,11 +1197,6 @@ function mk(id, o, k) {
 translatePage();
 const named = (keys, group) => keys.map((k) => [k, tx(group + '.' + k)]);
 mk('bV', { weekday: tx('demo.weekday'), weekend: tx('demo.weekend') }, 'view');
-mk(
-  'bM',
-  [-5, -2, -0.7, 0.7, 2, 5].map((x) => [x, percent(x, x % 1 ? 1 : 0)]),
-  'result',
-);
 mk('bT', named(Object.keys(TIMES), 'demo'), 'time');
 mk('bA', named(Object.keys(SAMPLE_DATES), 'season'), 'season');
 /* the demo can be seen in both languages. With a server the language is chosen in the settings, for every screen at once */
@@ -1217,7 +1223,6 @@ if (!SERVER) {
 }
 $('live').onclick = live;
 $('res').oninput = (e) => {
-  tour = null;
   go({ result: +e.target.value, special: FORM[st.special] ? '' : st.special });
 };
 /* special days: each choice sets the result that triggers the element */
@@ -1227,7 +1232,6 @@ for (const k in DAY) {
   b.dataset.v = k;
   b.textContent = k === 'waterspout' ? P1(DAY[k]) : tx('demo.' + k);
   b.onclick = () => {
-    tour = null;
     st.special === k && !LIVE
       ? go({ special: '' })
       : go({
@@ -1272,7 +1276,6 @@ const resultOf = (l) => {
   return w ? Math.min(6.5, Math.round((d + 0.7 * (1 - w)) * 10) / 10) : l.length ? 1.2 : st.result;
 };
 const toggle = (k) => {
-  tour = null;
   const l = LIVE
       ? []
       : chosen().filter((x) => x !== k && (MINE.some((q) => x === q.id || x === 'visit-' + q.id) || DEMO(x))),
@@ -1326,7 +1329,6 @@ for (const q of [...sequence.SEQUENCES, ...ANTICS]) {
   b.textContent = tx('antic.' + q.id);
   b.onclick = () => {
     if (!st.run) $('pause').click();
-    tour = null;
     const o = { view: 'weekday', ...(q.demo || {}) };
     if (!('special' in o)) o.special = '';
     if (
@@ -1350,30 +1352,67 @@ for (const q of [...sequence.SEQUENCES, ...ANTICS]) {
   };
   $('bP').append(b);
 }
-/* a trip through the whole scale, from storm to huge up day, in half a minute */
-$('tour').onclick = () => {
+/* the demo plays an ordinary day, or the whole scale. The numbers are only set now and then, so each of them can be read */
+const PAUSE = 2;
+function start(what) {
   if (!st.run) $('pause').click();
-  if (tour !== null) {
+  const stop = tour?.what === what;
+  if (stop) {
     tour = null;
-    press();
+    return press();
+  }
+  if (what === 'day') {
+    go({ view: 'weekday', special: '', time: play.partOf(play.hourAfter(0)) });
+    played = play.hourAfter(0);
+    setCurve();
+    upDay();
+    paint();
+  } else go({ view: 'weekday', special: '', time: 'day', result: play.SCALE[0] });
+  tour = { what, t: 0, set: 0 };
+  press();
+}
+$('playDay').onclick = () => start('day');
+$('playScale').onclick = () => start('scale');
+function write() {
+  writeClock();
+  for (const o of odos) o.set();
+  signs();
+  press();
+}
+function step(dt) {
+  tour.t += dt;
+  if (tour.what === 'day') {
+    played = play.hourAfter(tour.t);
+    const part = play.partOf(played),
+      turned = part !== st.time;
+    if (turned) {
+      if (part === 'day') bell = 0.001;
+      st.time = part;
+    }
+    upDay();
+    st.result = Math.round(dayPct(played) * 10) / 10;
+    const over = tour.t >= play.DAY_LENGTH;
+    if (over) tour = null;
+    if (over || turned || tour.t - tour.set >= PAUSE) {
+      if (tour) tour.set = tour.t;
+      write();
+    }
     return;
   }
-  tour = 0;
-  go({ view: 'weekday', special: '', result: -8 });
-};
-function step(dt) {
-  tour += dt / 30;
-  st.result = Math.round((-8 + 14 * smooth(0.1, 0.94, tour)) * 20) / 20;
-  setCurve();
-  upDay();
-  if (tour >= 1) {
-    tour = null;
-    st.result = 6;
-    press();
+  const { result, stop } = play.scaleAfter(tour.t),
+    arrived = stop !== null && stop !== tour.stop;
+  if (arrived) tour.stop = stop;
+  if (st.result !== result) {
+    st.result = result;
+    setCurve();
+    upDay();
   }
+  if (tour.t >= play.SCALE_LENGTH) tour = null;
+  if (arrived || !tour) write();
 }
 $('grow').onclick = () => {
   if (!st.run) $('pause').click();
+  if (!wk()) go({ view: 'weekend' });
   grow = { t: 0, d: 16, slow: true };
   paint();
 };
@@ -1422,6 +1461,25 @@ addEventListener('keydown', (e) => {
     wall.leave();
   }
 });
+/* the demo shows a few choices. The rest wait behind one button, a group at a time */
+$('more').onclick = () => {
+  const open = $('extra').hidden;
+  $('extra').hidden = !open;
+  $('more').setAttribute('aria-expanded', open);
+  if (open && !$('tabs').querySelector('[aria-expanded=true]')) $('tabs').firstElementChild.click();
+};
+for (const b of $('tabs').children) {
+  const panel = $(b.getAttribute('aria-controls'));
+  b.onclick = () => {
+    for (const e of $('tabs').children) {
+      const on = e === b;
+      e.setAttribute('aria-expanded', on);
+      $(e.getAttribute('aria-controls')).hidden = !on;
+    }
+  };
+  panel.hidden = true;
+}
+$('settings').hidden = !SERVER;
 function fit() {
   const f = document.fullscreenElement || document.body.classList.contains('fill'),
     w = f ? innerWidth : document.documentElement.clientWidth,
@@ -1460,22 +1518,21 @@ function frame(t) {
   last = t;
   if (!st.run || document.body.classList.contains('settings-open')) return;
   T += dt;
-  const g = grow || tour !== null;
   if (tour !== null) step(dt);
   saved += dt;
-  fast = !!grow || tour !== null || snap || Math.abs(cross - (wk() ? 1 : 0)) > 0.001;
+  fast = !!grow || snap || Math.abs(cross - (wk() ? 1 : 0)) > 0.001;
   if (EVERY_FRAME || fast || (even ^= 1)) {
     render(saved);
     saved = 0;
   }
   if (snap) snap = false;
-  if (grow || tour !== null ? T - lastSet > 0.2 : g) {
+  if (grow && T - lastSet > 0.2) {
     lastSet = T;
     for (const o of odos) o.set();
     signs();
     press();
   }
-  for (const o of odos) o.step(dt, !!grow || tour !== null);
+  for (const o of odos) o.step(dt, !!grow);
   d.frame?.(ctx());
 }
 sky.init();
@@ -1490,7 +1547,11 @@ if (TIMES[q.get('time')]) st.time = q.get('time');
 if (q.has('result')) st.result = +q.get('result');
 if (q.has('clock')) T = +q.get('clock');
 if (q.has('special')) st.special = q.get('special');
+const plain = !['view', 'time', 'result', 'special', 'season', 'shot', 'sequence', 'week', 'clock'].some((k) =>
+  q.has(k),
+);
 if (SAMPLE_DATES[q.get('season')]) st.season = q.get('season');
+else if (!SERVER && plain) st.season = 'summer';
 if (q.has('week')) week = +q.get('week');
 remembered.readAddress(q);
 if (q.has('shot')) {
@@ -1541,6 +1602,8 @@ if (!st.run) {
   one();
   document.fonts?.ready.then(one);
 }
+/* the demo on the web begins by itself with an ordinary day */
+if (!SERVER && plain && st.run) start('day');
 requestAnimationFrame(frame);
 // for testing: demo.go({view:'weekend',time:'evening'}), demo.go({result:-5}), demo.skip() jumps to the end of the growth
 window.demo = {
