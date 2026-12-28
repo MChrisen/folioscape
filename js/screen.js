@@ -10,7 +10,8 @@ const KEY = 'folioscape-screen',
   };
 const q = new URLSearchParams(globalThis.location?.search || ''),
   ASKED = q.has('screen'),
-  SHOT = q.has('shot');
+  SHOT = q.has('shot'),
+  DEMO = q.has('demo') || ['view', 'time', 'result', 'special', 'season', 'sequence', 'example'].some((k) => q.has(k));
 export const TV = q.has('tv');
 /** Parse ?res= height (e.g. 720, 900, 1080) or scale factor (0.5..1) into a #gl render scale, or null. */
 export function parseResScale(search) {
@@ -25,6 +26,7 @@ export function parseResScale(search) {
 export const RES_SCALE = parseResScale(globalThis.location?.search || '');
 let wanted = store(),
   live = () => false,
+  real = () => false,
   fit = () => {};
 /* Screen Wake Lock: keep wall and TV screens awake while full-screen / kiosk / ?screen / ?tv is active */
 let wakeLock = null,
@@ -66,13 +68,14 @@ export async function syncWakeLock(active) {
   });
   return true;
 }
-/* a browser that fills the whole screen (kiosk, F11) has no use for the buttons, as long as the board shows the real day */
+/* a browser with the user's own portfolio fills the window cleanly (unless ?demo was asked for);
+   the demo bar stays for the public web demo, first setup before adding trades, or ?demo */
 const covers = () =>
     typeof innerWidth === 'number' &&
     typeof screen === 'object' &&
     innerWidth >= screen.width - 1 &&
     innerHeight >= screen.height - 1,
-  locked = () => ASKED || TV || (live() && covers());
+  locked = () => ASKED || TV || (real() && !DEMO) || (live() && covers());
 export function update() {
   if (SHOT) return;
   const on = locked() || wanted;
@@ -178,6 +181,7 @@ let boundDoc = null,
   boundResize = false;
 export function setup(o) {
   live = o.live;
+  real = o.real || (() => false);
   fit = o.fit;
   if (!boundResize) {
     boundResize = true;

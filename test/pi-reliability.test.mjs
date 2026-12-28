@@ -292,10 +292,10 @@ test('access.clear invalidates all other logged-in sessions and re-issues a fres
 });
 
 /* ---- shared Yahoo 429 cooldown + query1/query2 failover + User-Agent ---- */
-test('yahooFetch sends realistic browser User-Agent and fails over between query1 and query2 on network/5xx/429', async () => {
+test('yahooFetch sends Yahoo-compatible User-Agent and fails over between query1 and query2 on network/5xx/429', async () => {
   resetYahooState();
-  assert.notEqual(YAHOO_UA, 'Mozilla/5.0');
-  assert.match(YAHOO_UA, /^Mozilla\/5\.0 \(.*Chrome\/\d+/);
+  /* Yahoo's v1/test/getcrumb WAF returns 429 to synthetic Chrome UAs without Sec-CH-UA headers, while Mozilla/5.0 gets 200 */
+  assert.equal(YAHOO_UA, 'Mozilla/5.0');
   assert.deepEqual(YAHOO_HOSTS, ['https://query1.finance.yahoo.com/', 'https://query2.finance.yahoo.com/']);
 
   let t = 1_700_000_000_000;
@@ -345,7 +345,22 @@ test('yahooFetch sends realistic browser User-Agent and fails over between query
   });
   assert.equal(r3.status, 200);
   assert.equal(seen.length, 2);
-  assert.equal(isRateLimited(t), false);
+  /* A 429 on crumb/quote (sharedLimit: false) throws Travlt without poisoning spark/chart cooldown */
+  resetYahooState();
+  let crumbCalls = 0;
+  await assert.rejects(
+    yahooFetch('v1/test/getcrumb', {
+      now: () => t,
+      sharedLimit: false,
+      fetch: async () => {
+        crumbCalls++;
+        return new Response('{}', { status: 429 });
+      },
+    }),
+    Travlt,
+  );
+  assert.equal(crumbCalls, 2);
+  assert.equal(isRateLimited(t), false, 'getcrumb 429 must not block spark() or fetch.mjs');
   resetYahooState();
 });
 

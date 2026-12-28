@@ -1616,9 +1616,17 @@ addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (e.key === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+  if ((e.key === 'i' || e.key === 'I' || e.key === ',') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
     e.preventDefault();
     return openSettings();
+  }
+  if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    e.preventDefault();
+    return wall.toggleFull();
+  }
+  if ((e.key === 'g' || e.key === 'G') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    e.preventDefault();
+    return setGuest(!isGuest()).catch(() => {});
   }
   if (e.key === 'Escape') {
     wall.leave();
@@ -1653,7 +1661,7 @@ function fit() {
   stage.style.transform = `scale(${s})`;
 }
 fit();
-wall.setup({ live: () => LIVE, fit, canvas });
+wall.setup({ live: () => LIVE, real: () => SERVER && !EXAMPLE, fit, canvas });
 /* prices that tick */
 function tick() {
   if (LIVE || !st.run || wk() || document.hidden) return;

@@ -339,6 +339,11 @@ test('sessions/clear signs out other devices while keeping the caller signed in'
   assert.equal((await ask('portfolio', { phone: true, cookie: a.cookie })).status, 401);
   assert.equal((await ask('portfolio', { phone: true, cookie: cleared.cookie })).status, 200);
 });
+test('/config redirects cleanly to /config.html preserving query parameters', async () => {
+  const res = await fetch(`http://127.0.0.1:${port}/config?board`, { redirect: 'manual' });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/config.html?board');
+});
 test('non-private Host headers are refused', async () => {
   const sendHost = (host) =>
     new Promise((resolve) =>

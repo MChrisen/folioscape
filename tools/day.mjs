@@ -3,8 +3,7 @@
 //   quote  the very latest price and the next report date. It requires a small key, which is fetched first. If it does not work, spark manages alone
 import { times, tradeDate, tradingDay, previousDay, nextDay, status, followed, T5 } from '../js/time.js';
 import { normal } from '../js/currency.js';
-export const YAHOO_UA =
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+export const YAHOO_UA = 'Mozilla/5.0',
   YAHOO_HOSTS = ['https://query1.finance.yahoo.com/', 'https://query2.finance.yahoo.com/'];
 const UA = { 'User-Agent': YAHOO_UA },
   wait = (ms) => AbortSignal.timeout(ms),
@@ -59,7 +58,7 @@ export function resetYahooState() {
 /** Shared Yahoo Finance HTTP helper with query1/query2 failover and unified 429 cooldown */
 export async function yahooFetch(
   urlPath,
-  { headers = {}, timeout = 12000, fetch: get = globalThis.fetch, now = Date.now } = {},
+  { headers = {}, timeout = 12000, fetch: get = globalThis.fetch, now = Date.now, sharedLimit = true } = {},
 ) {
   const t = now();
   if (isRateLimited(t)) throw new Travlt('Yahoo asks for a pause');
@@ -81,9 +80,9 @@ export async function yahooFetch(
     }
     if (r.status === 429) {
       const cur = now();
-      hostBadUntil[idx] = cur + HOST_BAD_MS;
+      if (sharedLimit) hostBadUntil[idx] = cur + HOST_BAD_MS;
       if (attempt === 0 && !hostIsBad(alt, cur)) continue;
-      noteRateLimit(cur);
+      if (sharedLimit) noteRateLimit(cur);
       throw new Travlt('Yahoo asks for a pause');
     }
     if (r.status >= 500) {
@@ -94,13 +93,13 @@ export async function yahooFetch(
     }
     hostBadUntil[idx] = 0;
     hostIndex = idx;
-    if (r.ok) clearRateLimit();
+    if (r.ok && sharedLimit) clearRateLimit();
     return r;
   }
   throw lastErr || new Error('Yahoo does not answer');
 }
-async function fetchJson(urlPath, h = {}) {
-  const r = await yahooFetch(urlPath, { headers: h });
+async function fetchJson(urlPath, h = {}, opts = {}) {
+  const r = await yahooFetch(urlPath, { headers: h, ...opts });
   if (!r.ok) throw Object.assign(new Error('Yahoo answered ' + r.status), { code: r.status });
   return r.json();
 }
@@ -120,24 +119,22 @@ export async function spark(syms, days = 5) {
   return { spark: { result } };
 }
 let key = null;
-/* a call that needs the key; it is fetched again once when Yahoo no longer knows it */
+/* a call that needs the key; it is fetched again once when Yahoo no longer knows it.
+   A 429 on fc.yahoo/getcrumb/quote backs off quote() on its own without blocking spark() or historical chart fetches */
 async function withKey(url) {
   if (isRateLimited()) throw new Travlt('Yahoo asks for a pause');
   for (let n = 0; n < 2; n++) {
     if (!key) {
       const r = await fetch('https://fc.yahoo.com/', { headers: UA, redirect: 'manual', signal: wait(8000) });
-      if (r.status === 429) {
-        noteRateLimit();
-        throw new Travlt('Yahoo asks for a pause');
-      }
+      if (r.status === 429) throw new Travlt('Yahoo asks for a pause');
       const cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; '),
-        cr = await yahooFetch('v1/test/getcrumb', { headers: { cookie }, timeout: 8000 }),
+        cr = await yahooFetch('v1/test/getcrumb', { headers: { cookie }, timeout: 8000, sharedLimit: false }),
         c = cr.ok ? await cr.text() : '';
       if (!c || c.length > 30 || /[<{\s]/.test(c)) throw new Error('no key');
       key = { cookie, c };
     }
     try {
-      return await fetchJson(`${url}&crumb=${encodeURIComponent(key.c)}`, { cookie: key.cookie });
+      return await fetchJson(`${url}&crumb=${encodeURIComponent(key.c)}`, { cookie: key.cookie }, { sharedLimit: false });
     } catch (e) {
       if (e.code !== 401 && e.code !== 403) throw e;
       key = null;

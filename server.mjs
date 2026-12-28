@@ -563,6 +563,10 @@ const server = http.createServer(async (q, r) => {
     if (u.pathname.startsWith('/api/')) return await api(q, r, u);
     if (q.method !== 'GET' && q.method !== 'HEAD') return json(r, { error: 'missing' }, 405);
     let p = decodeURIComponent(u.pathname);
+    if (p === '/config' || p === '/config/') {
+      r.writeHead(302, { Location: '/config.html' + u.search });
+      return r.end();
+    }
     if (p.endsWith('/')) p += 'index.html';
     const f = path.join(ROOT, path.normalize(p)),
       t = TYPES[path.extname(f)];
@@ -594,7 +598,7 @@ server.on('error', async (e) => {
 server.listen(PORT, HOST, () => {
   const urls = lanUrls();
   console.log(
-    `Folioscape\nBoard:        http://localhost:${PORT}/\nSettings:     http://localhost:${PORT}/config.html${urls.map((u) => `\nFrom a phone: ${u}/config.html\nOn a TV:      ${u}/?tv`).join('')}\nPortfolio:    kept in ${DATA}`,
+    `Folioscape\nBoard:        http://localhost:${PORT}/\nSettings:     http://localhost:${PORT}/config${urls.map((u) => `\nFrom a phone: ${u}/config\nOn a TV:      ${u}/?tv`).join('')}\nPortfolio:    kept in ${DATA}`,
   );
   if (wantsOpen() && !TRIAL) openBrowser(`http://localhost:${PORT}/`);
   refreshDay();
