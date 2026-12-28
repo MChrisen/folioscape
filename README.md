@@ -73,12 +73,12 @@ Now and then the man gets an idea. There are 21 of them, and they never get in t
 
 <p align="center">
 <img src="docs/images/man-balloon.webp" width="49%" alt="The man is lifted off the hill by a red balloon">
-<img src="docs/images/man-swing.webp" width="49%" alt="The man plants a tree, watches it grow and hangs up a swing">
+<img src="docs/images/man-swing.webp" width="49%" alt="The man swings under a tree he has planted">
 </p>
 
 <p align="center">
 <img src="docs/images/man-painter.webp" width="49%" alt="The man paints the sunset on an easel">
-<img src="docs/images/man-ladder.webp" width="49%" alt="The man climbs a stepladder to look into the distance">
+<img src="docs/images/man-ladder.webp" width="49%" alt="The man climbs a stepladder and looks into the distance through a telescope">
 </p>
 
 ### The land remembers

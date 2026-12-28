@@ -1522,6 +1522,7 @@ function frame(t) {
   last = t;
   if (!st.run || document.body.classList.contains('settings-open')) return;
   T += dt;
+  const grew = !!grow;
   if (tour !== null) step(dt);
   saved += dt;
   fast = !!grow || snap || Math.abs(cross - (wk() ? 1 : 0)) > 0.001;
@@ -1530,7 +1531,8 @@ function frame(t) {
     saved = 0;
   }
   if (snap) snap = false;
-  if (grow && T - lastSet > 0.2) {
+  /* and once more when it has grown to the end, with the exact numbers */
+  if (grow ? T - lastSet > 0.2 : grew) {
     lastSet = T;
     for (const o of odos) o.set();
     signs();
