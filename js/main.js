@@ -72,6 +72,7 @@ import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
 import { vn } from './gl.js';
 import * as wall from './screen.js';
+import { qrSvg } from './qr.js';
 import * as remembered from './memory-view.js';
 import { SERVER } from './portfolio/store.js';
 import { hear } from './server-events.js';
@@ -1510,28 +1511,116 @@ onGuest(() => {
 });
 $('full').onclick = wall.full;
 $('frame').addEventListener('click', wall.leave);
+/* TV mode: calm QR setup/settings corner card, loaded lazily and hidden on normal boards */
+let tvCard = null,
+  tvWant = false,
+  tvHide = 0,
+  tvLan = undefined,
+  tvLanReq = null;
+const tvConfigUrl = () =>
+  tvLan ? `${tvLan.replace(/\/+$/, '')}/config.html` : new URL('config.html', location.href).href;
+function renderTvCard() {
+  if (!tvCard) {
+    tvCard = document.createElement('aside');
+    tvCard.id = 'tvCard';
+    tvCard.setAttribute('role', 'status');
+    tvCard.setAttribute('aria-live', 'polite');
+    for (const cls of ['tv-title', 'tv-qr', 'tv-url', 'tv-hint']) {
+      const el = document.createElement('div');
+      el.className = cls;
+      tvCard.append(el);
+    }
+    stage.append(tvCard);
+  }
+  const url = tvConfigUrl(),
+    [titleEl, qrEl, urlEl, hintEl] = tvCard.children;
+  titleEl.textContent = tx('tv.phone');
+  urlEl.textContent = url.replace(/^https?:\/\//, '');
+  hintEl.textContent = tx('tv.keys');
+  try {
+    qrEl.innerHTML = qrSvg(url, { size: 152 });
+    qrEl.hidden = false;
+  } catch {
+    qrEl.innerHTML = '';
+    qrEl.hidden = true;
+  }
+}
+function loadTvLan() {
+  if (!SERVER || tvLan !== undefined || tvLanReq) return;
+  tvLanReq = fetch('api/health', { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d) return;
+      tvLan = typeof d.lanUrl === 'string' && /^https?:\/\//.test(d.lanUrl) ? d.lanUrl : null;
+      if (tvCard) renderTvCard();
+    })
+    .catch(() => {})
+    .finally(() => {
+      tvLanReq = null;
+    });
+}
+const tvCardOpen = () => tvWant;
+function hideTvCard() {
+  tvWant = false;
+  clearTimeout(tvHide);
+  tvHide = 0;
+  tvCard?.classList.remove('shown');
+}
+function showTvCard(ms = 15e3) {
+  tvWant = true;
+  renderTvCard();
+  loadTvLan();
+  requestAnimationFrame(() => {
+    if (tvWant) tvCard?.classList.add('shown');
+  });
+  clearTimeout(tvHide);
+  tvHide = setTimeout(hideTvCard, ms);
+}
+const toggleTvCard = () => (tvCardOpen() ? hideTvCard() : showTvCard());
 /* the settings are a layer on top of the board and are only fetched when they are opened */
-const openSettings = () =>
-  import('./settings-page.js').then((m) =>
+const openSettings = () => {
+  hideTvCard();
+  return import('./settings-page.js').then((m) =>
     m.openSettings((events) => {
       if (events || window.newPortfolio) wall.restart();
       else scaler?.reset();
     }),
   );
+};
 $('settings').onclick = openSettings;
 addEventListener('keydown', (e) => {
-  if (
-    e.key === 'i' &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !e.altKey &&
-    !document.body.classList.contains('settings-open') &&
-    !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
-  ) {
+  if (document.body.classList.contains('settings-open')) return;
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
+  if (wall.TV && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    const k = e.key;
+    if (k === 'Enter' || k === 'f' || k === 'F') {
+      e.preventDefault();
+      return wall.toggleFull();
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'g' || k === 'G') {
+      e.preventDefault();
+      setGuest(!isGuest()).catch((err) => {
+        if (err?.status === 401 || err?.reason === 'locked') showTvCard();
+      });
+      return;
+    }
+    if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Info' || k === 'ContextMenu' || k === 'i' || k === 'I') {
+      e.preventDefault();
+      return toggleTvCard();
+    }
+    if (k === 'Escape' || k === 'Backspace') {
+      if (tvCardOpen()) {
+        e.preventDefault();
+        hideTvCard();
+      }
+      return;
+    }
+  }
+  if (e.key === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
     e.preventDefault();
     return openSettings();
   }
-  if (e.key === 'Escape' && !document.body.classList.contains('settings-open')) {
+  if (e.key === 'Escape') {
     wall.leave();
   }
 });
@@ -1581,11 +1670,13 @@ function tick() {
   tick();
   setTimeout(beat, { night: 3400, morning: 2400, day: 1700, evening: 2400 }[st.time]);
 })();
-/* address for still images and modes: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot · ?bench · ?screen */
+/* address for still images and modes: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot · ?bench · ?screen · ?tv · ?res=720 */
 const q = new URLSearchParams(location.search),
   BENCH = q.has('bench'),
-  ADAPTIVE = q.has('screen') && !BENCH && !q.has('shot'),
-  scaler = BENCH || ADAPTIVE ? wall.createScaler() : null;
+  RES_CAP = wall.RES_SCALE,
+  ADAPTIVE = (q.has('screen') || wall.TV) && !BENCH && !q.has('shot'),
+  scaleSteps = RES_CAP ? [RES_CAP, ...wall.SCALE_STEPS.filter((s) => s < RES_CAP - 0.01)] : wall.SCALE_STEPS,
+  scaler = BENCH || ADAPTIVE ? wall.createScaler({ steps: scaleSteps }) : null;
 let renderScale = 1,
   benchHud = null,
   benchFrames = 0;
@@ -1600,6 +1691,7 @@ function applyRenderScale(scale) {
     if (gl) gl.viewport(0, 0, gl.drawingBufferWidth || w, gl.drawingBufferHeight || h);
   }
 }
+if (RES_CAP) applyRenderScale(RES_CAP);
 if (BENCH) {
   benchHud = document.createElement('div');
   benchHud.id = 'bench';
@@ -1613,7 +1705,7 @@ if (BENCH) {
     p95: 0,
     avg: 0,
     fps: 0,
-    scale: 1,
+    scale: renderScale,
     width: canvas?.width || 1920,
     height: canvas?.height || 1080,
   };
@@ -1636,7 +1728,7 @@ function frame(t) {
   if (scaler && rawMs > 0) {
     benchFrames++;
     const res = scaler.push(rawMs, t, ADAPTIVE);
-    if (res.scaleChanged) applyRenderScale(res.scale);
+    if (res.scaleChanged) applyRenderScale(RES_CAP ? Math.min(res.scale, RES_CAP) : res.scale);
     if (BENCH && res.evaluated) {
       const s = res.stats;
       window.__folioscapeBench = {
@@ -1759,6 +1851,7 @@ if (!st.run) {
 }
 /* the demo on the web begins by itself with an ordinary day */
 if (!SERVER && plain && st.run) playDay();
+if (wall.TV && SERVER && EXAMPLE && !q.has('shot')) showTvCard(20e3);
 startLoop();
 // for testing: demo.go({view:'weekend',time:'evening'}), demo.go({result:-5}), demo.skip() jumps to the end of the growth
 window.demo = {

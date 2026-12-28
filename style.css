@@ -194,6 +194,10 @@ body {
   right: 72px;
   color: var(--ink2);
 }
+body.tv .cols {
+  left: 96px;
+  right: 96px;
+}
 /* a holding without a price today says so, instead of 0,00 % */
 .none {
   display: none;
@@ -442,4 +446,70 @@ body.fill #frame {
 }
 .sr > span {
   font-weight: 500;
+}
+/* TV mode: calm QR setup/settings card inside the 5% overscan safe-area, clear of clock and columns */
+#tvCard {
+  position: absolute;
+  right: 96px;
+  top: 340px;
+  z-index: 15;
+  width: 300px;
+  padding: 20px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: #ecebe7;
+  background: rgba(10, 16, 28, 0.82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s ease;
+}
+#tvCard.shown {
+  opacity: 1;
+  transform: none;
+}
+#tvCard .tv-title {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+#tvCard .tv-qr {
+  display: flex;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+#tvCard .tv-qr svg {
+  display: block;
+  width: 152px;
+  height: 152px;
+}
+#tvCard .tv-url {
+  font:
+    500 15px/1.3 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: rgba(236, 235, 231, 0.92);
+  word-break: break-all;
+}
+#tvCard .tv-hint {
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgba(236, 235, 231, 0.72);
+}
+@media (prefers-reduced-motion: reduce) {
+  #tvCard {
+    transition: none;
+    transform: none;
+  }
 }

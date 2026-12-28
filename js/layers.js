@@ -6,6 +6,14 @@ import { unit, short } from './currency.js';
 import * as settings from './settings.js';
 import { t, lang, percent } from './i18n.js';
 import { isGuest } from './guest.js';
+import { TV } from './screen.js';
+/** UI margins and weekend baseline inside the 1920x1080 stage: normal board or 5% TV overscan safe-area. */
+export function safeLayout(tv = false) {
+  return tv
+    ? { side: 96, top: 56, clockTop: 58, bottom: 64, yearY: 1024 }
+    : { side: 72, top: 50, clockTop: 52, bottom: 46, yearY: 1050 };
+}
+const SAFE = safeLayout(TV);
 /* the unit of the base currency stands after the number in Danish and before it in English */
 const KR = unit(),
   before = KR.before
@@ -145,15 +153,16 @@ const year0 = Array.from({ length: 12 }, (_, i) => weekDate(0).getUTCFullYear() 
 ]);
 /* name and amount sit horizontally in two fixed columns on the plain, each inside its own layer. When a name would not fit in full, the names begin a little further to the left,
    and the man moves over by the same distance */
-const NAMES = [1540, 1500],
-  AMOUNT = 1848;
+const SHIFT = SAFE.side - 72,
+  NAMES = [1540 - SHIFT, 1500 - SHIFT],
+  AMOUNT = 1920 - SAFE.side;
 let NAME = NAMES[0];
 /* the name sits in the middle of its layer. If the top layer is too thin for the lettering, the name sits on the sky just above the edge; other thin layers get the name just below them and a hairline up. Finally they are moved as little as possible, until no two touch each other */
 let SIZE = 30,
   GAP = 42; /* the size of the names and the distance between them: larger when there are few and they all have the room, see nameSize */
 const TOP = 500,
-  BOTTOM = 1006,
-  SMALL_Y = 990,
+  BOTTOM = SAFE.yearY - 44,
+  SMALL_Y = SAFE.yearY - 60,
   THIN = 34,
   PX = (y) => 1080 * (1 - FOOT - RISE * y);
 const edges = (i, w) => {
@@ -295,7 +304,7 @@ const WEST = (() => {
 const earlier = (c) => {
   if (WEST === null || !OLD || c.week < WEEKS - 1) return '';
   const b = 250,
-    a = Math.max(72, Math.min(WEST - b / 2, 1100));
+    a = Math.max(SAFE.side, Math.min(WEST - b / 2, 1100));
   let lo = 1e9,
     hi = 0;
   for (let q = 0; q <= 8; q++) {
@@ -307,15 +316,17 @@ const earlier = (c) => {
   /* if the layer is too thin for the lettering, it has no name */ return `<text class="in" style="--i:${NH + 1}" x="${a.toFixed(1)}" y="${((lo + hi) / 2 + 10).toFixed(1)}" font-weight="500">${t(SMALL_REST ? 'board.restAndPast' : 'board.past')}</text>`;
 };
 /* the bottom row is read from three or four metres away: the fewer columns, the larger the type, and never shrunk via CSS zoom */
-export function columnLayout(cols) {
-  const n = Math.max(4, cols);
-  if (cols <= 4)
-    return { cols: n, name: 36, pct: 54, price: 36, margin: 72, gap: 20, colW: (1920 - 144 - (n - 1) * 20) / n };
-  if (cols <= 6)
-    return { cols: n, name: 32, pct: 47, price: 34, margin: 72, gap: 20, colW: (1920 - 144 - (n - 1) * 20) / n };
-  if (cols <= 8)
-    return { cols: n, name: 28, pct: 38, price: 28, margin: 52, gap: 14, colW: (1920 - 104 - (n - 1) * 14) / n };
-  return { cols: n, name: 26, pct: 34, price: 26, margin: 44, gap: 12, colW: (1920 - 88 - (n - 1) * 12) / n };
+export function columnLayout(cols, tv = TV) {
+  const n = Math.max(4, cols),
+    minMargin = tv ? safeLayout(true).side : 0,
+    fit = (name, pct, price, margin, gap) => {
+      const m = Math.max(minMargin, margin);
+      return { cols: n, name, pct, price, margin: m, gap, colW: (1920 - 2 * m - (n - 1) * gap) / n };
+    };
+  if (cols <= 4) return fit(36, 54, 36, 72, 20);
+  if (cols <= 6) return fit(32, 47, 34, 72, 20);
+  if (cols <= 8) return fit(28, 38, 28, 52, 14);
+  return fit(26, 34, 26, 44, 12);
 }
 const COLS = NH + (OTHERS ? 1 : 0),
   TYPE = columnLayout(COLS),
@@ -375,8 +386,8 @@ const percentages = (c) =>
 const head = (
   c,
   extra,
-) => `<div class="in" style="left:72px;top:50px"><div style="font-size:34px;line-height:48px;font-weight:500">${isGuest() && NH && c.st.view !== 'weekend' ? t('guest.today', { name: title }) : title}</div>${isGuest() ? percentages(c) : amounts(c)}${extra}</div>
-<div class="in" style="right:72px;top:52px;text-align:right;--i:2"><div id="clockT" style="font-size:60px;line-height:1;font-weight:300">${c.clock.time}</div><div id="clockN" style="font-size:36px;font-weight:500;margin-top:12px">${c.clock.name}</div><div id="clockX" style="font-size:36px;line-height:1.25">${c.clock.next}</div><div id="special"></div></div>`;
+) => `<div class="in" style="left:${SAFE.side}px;top:${SAFE.top}px"><div style="font-size:34px;line-height:48px;font-weight:500">${isGuest() && NH && c.st.view !== 'weekend' ? t('guest.today', { name: title }) : title}</div>${isGuest() ? percentages(c) : amounts(c)}${extra}</div>
+<div class="in" style="right:${SAFE.side}px;top:${SAFE.clockTop}px;text-align:right;--i:2"><div id="clockT" style="font-size:60px;line-height:1;font-weight:300">${c.clock.time}</div><div id="clockN" style="font-size:36px;font-weight:500;margin-top:12px">${c.clock.name}</div><div id="clockX" style="font-size:36px;line-height:1.25">${c.clock.next}</div><div id="special"></div></div>`;
 let key = '',
   yw = 0;
 let shade = 0;
@@ -392,7 +403,7 @@ export default {
   weekdayHtml: (c) =>
     head(c, isGuest() ? week(c) : '') +
     `
-<div class="cols" style="bottom:46px;grid-template-columns:repeat(${TYPE.cols},1fr)${COLS > 6 ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
+<div class="cols" style="bottom:${SAFE.bottom}px;grid-template-columns:repeat(${TYPE.cols},1fr)${COLS > 6 || TV ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
   weekendHtml: (c) => (
     nameSize(c),
     head(
@@ -404,7 +415,7 @@ export default {
   ),
   /* where the man sits at the weekend, and how high the land is there */
   get spot() {
-    return { x: 0.762 + (NAME - NAMES[0]) / 1920 };
+    return { x: 0.762 + (NAME - 1540) / 1920 };
   },
   weekendGround: (x, w) => FOOT + RISE * land(LN, x, Math.max(0.5, w), true),
   weekendDraw(c, u, k, dt) {
@@ -457,11 +468,11 @@ export default {
       sv.firstChild.innerHTML =
         y
           .map(([n, x], i) => {
-            const X = Math.max(72, x),
+            const X = Math.max(SAFE.side, x),
               end = y[i + 1]?.[1] ?? NAME;
-            return end - X < 110 ? '' : `<text x="${X.toFixed(1)}" y="1050">${n}</text>`;
+            return end - X < 110 ? '' : `<text x="${X.toFixed(1)}" y="${SAFE.yearY}">${n}</text>`;
           })
-          .join('') + `<text x="${NAME}" y="1050">${t('board.today')}</text>`;
+          .join('') + `<text x="${NAME}" y="${SAFE.yearY}">${t('board.today')}</text>`;
     }
     const now = c.growing ? '' : c.st.time + w;
     if (now !== key) {

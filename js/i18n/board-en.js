@@ -104,6 +104,9 @@ export default {
   'week.last': 'Last week',
   'guest.today': '{name} today',
   'guest.share': 'Share {percent}',
+  /* TV mode QR card */
+  'tv.phone': 'Settings on your phone',
+  'tv.keys': 'OK full screen · ↑↓ guest · ←→ QR',
   /* the numbers */
   'board.example': 'Example',
   'board.noPrice': 'no price today',

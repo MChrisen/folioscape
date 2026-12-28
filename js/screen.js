@@ -11,16 +11,75 @@ const KEY = 'folioscape-screen',
 const q = new URLSearchParams(globalThis.location?.search || ''),
   ASKED = q.has('screen'),
   SHOT = q.has('shot');
+export const TV = q.has('tv');
+/** Parse ?res= height (e.g. 720, 900, 1080) or scale factor (0.5..1) into a #gl render scale, or null. */
+export function parseResScale(search) {
+  const raw = new URLSearchParams(search || '').get('res');
+  if (raw === null || !raw.trim()) return null;
+  const v = Number(raw.trim());
+  if (!Number.isFinite(v) || v <= 0) return null;
+  if (v >= 240) return Math.min(1, Math.max(0.5, Math.round(v) / 1080));
+  if (v <= 1) return Math.min(1, Math.max(0.5, v));
+  return null;
+}
+export const RES_SCALE = parseResScale(globalThis.location?.search || '');
 let wanted = store(),
   live = () => false,
   fit = () => {};
+/* Screen Wake Lock: keep wall and TV screens awake while full-screen / kiosk / ?screen / ?tv is active */
+let wakeLock = null,
+  wakePending = false,
+  wakeWanted = false;
+export async function syncWakeLock(active) {
+  wakeWanted = !!active && !SHOT;
+  if (!wakeWanted) {
+    const prev = wakeLock;
+    wakeLock = null;
+    if (prev) {
+      try {
+        await prev.release?.();
+      } catch {}
+    }
+    return false;
+  }
+  const wl = globalThis.navigator?.wakeLock;
+  if (!wl?.request || wakeLock || wakePending || globalThis.document?.hidden) return !!wakeLock;
+  wakePending = true;
+  let lock = null;
+  try {
+    lock = await wl.request('screen');
+  } catch {
+    wakePending = false;
+    return false;
+  }
+  wakePending = false;
+  if (!lock) return false;
+  if (!wakeWanted || globalThis.document?.hidden) {
+    try {
+      await lock.release?.();
+    } catch {}
+    return false;
+  }
+  wakeLock = lock;
+  lock.addEventListener?.('release', () => {
+    if (wakeLock === lock) wakeLock = null;
+  });
+  return true;
+}
 /* a browser that fills the whole screen (kiosk, F11) has no use for the buttons, as long as the board shows the real day */
-const covers = () => innerWidth >= screen.width - 1 && innerHeight >= screen.height - 1,
-  locked = () => ASKED || (live() && covers());
+const covers = () =>
+    typeof innerWidth === 'number' &&
+    typeof screen === 'object' &&
+    innerWidth >= screen.width - 1 &&
+    innerHeight >= screen.height - 1,
+  locked = () => ASKED || TV || (live() && covers());
 export function update() {
   if (SHOT) return;
-  document.body.classList.toggle('fill', locked() || wanted);
+  const on = locked() || wanted;
+  document.body.classList.toggle('fill', on);
   document.body.classList.toggle('screen', locked());
+  document.body.classList.toggle('tv', TV);
+  syncWakeLock(on);
   fit();
 }
 /* a reload while the server is away would end on the browser's error page, and nobody is there to press the button */
@@ -98,9 +157,16 @@ export function full() {
   store(true);
   document
     .getElementById('frame')
-    .requestFullscreen?.()
-    .catch(() => {});
+    ?.requestFullscreen?.()
+    ?.catch?.(() => {});
   update();
+}
+export function toggleFull() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.()?.catch?.(() => {});
+  } else {
+    full();
+  }
 }
 export function leave() {
   if (locked()) return;
@@ -108,20 +174,31 @@ export function leave() {
   store(false);
   update();
 }
+let boundDoc = null,
+  boundResize = false;
 export function setup(o) {
   live = o.live;
   fit = o.fit;
-  addEventListener('resize', update);
-  let was = false;
-  document.addEventListener('fullscreenchange', () => {
-    const now = !!document.fullscreenElement;
-    if (was && !now) {
-      wanted = false;
-      store(false);
-    }
-    was = now;
-    update();
-  });
+  if (!boundResize) {
+    boundResize = true;
+    addEventListener('resize', update);
+  }
+  if (boundDoc !== document) {
+    boundDoc = document;
+    let was = false;
+    document.addEventListener('fullscreenchange', () => {
+      const now = !!document.fullscreenElement;
+      if (was && !now) {
+        wanted = false;
+        store(false);
+      }
+      was = now;
+      update();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && wakeWanted) syncWakeLock(true);
+    });
+  }
   let glTimer = 0,
     glChecking = false;
   const clearGlTimer = () => {

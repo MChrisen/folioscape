@@ -104,6 +104,9 @@ export default {
   'week.last': 'Sidste uge',
   'guest.today': '{name} i dag',
   'guest.share': 'Andel {percent}',
+  /* TV mode QR card */
+  'tv.phone': 'Indstillinger på telefonen',
+  'tv.keys': 'OK fuld skærm · ↑↓ gæst · ←→ QR',
   /* the numbers */
   'board.example': 'Eksempel',
   'board.noPrice': 'ingen kurs i dag',
