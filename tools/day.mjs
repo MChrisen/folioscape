@@ -3,15 +3,104 @@
 //   quote  the very latest price and the next report date. It requires a small key, which is fetched first. If it does not work, spark manages alone
 import { times, tradeDate, tradingDay, previousDay, nextDay, status, followed, T5 } from '../js/time.js';
 import { normal } from '../js/currency.js';
-const UA = { 'User-Agent': 'Mozilla/5.0' },
-  V = 'https://query1.finance.yahoo.com/',
-  wait = (ms) => AbortSignal.timeout(ms);
+export const YAHOO_UA =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  YAHOO_HOSTS = ['https://query1.finance.yahoo.com/', 'https://query2.finance.yahoo.com/'];
+const UA = { 'User-Agent': YAHOO_UA },
+  wait = (ms) => AbortSignal.timeout(ms),
+  RATE_BASE = 6e4,
+  RATE_MAX = 18e5,
+  HOST_BAD_MS = 10 * 6e4;
 const P5 = 5,
   round = (x) => +(+x).toPrecision(7);
 export class Travlt extends Error {}
-async function fetchJson(url, h = {}) {
-  const r = await fetch(url, { headers: { ...UA, ...h }, signal: wait(12000) });
-  if (r.status === 429) throw new Travlt('Yahoo asks for a pause');
+let hostIndex = 0,
+  hostBadUntil = [0, 0],
+  rateLimitedUntil = 0,
+  rateLimitHits = 0;
+const hostIsBad = (i, t) => {
+  const until = hostBadUntil[i];
+  if (!until) return false;
+  const left = until - t;
+  if (left <= 0 || left > HOST_BAD_MS) {
+    hostBadUntil[i] = 0;
+    return false;
+  }
+  return true;
+};
+/** Remaining shared Yahoo 429 cooldown in ms, or 0 when clear. Handles clock rollback safely. */
+export function rateLimitRemaining(now = Date.now()) {
+  if (!rateLimitedUntil) return 0;
+  const left = rateLimitedUntil - now;
+  if (left <= 0 || left > RATE_MAX) {
+    rateLimitedUntil = 0;
+    return 0;
+  }
+  return left;
+}
+export const isRateLimited = (now = Date.now()) => rateLimitRemaining(now) > 0;
+export const rateLimitUntil = (now = Date.now()) => (rateLimitRemaining(now) > 0 ? rateLimitedUntil : 0);
+export function noteRateLimit(now = Date.now()) {
+  const backoff = Math.min(RATE_MAX, RATE_BASE * 2 ** rateLimitHits++);
+  rateLimitedUntil = Math.max(rateLimitedUntil, now + backoff);
+  return rateLimitedUntil;
+}
+export function clearRateLimit() {
+  rateLimitedUntil = 0;
+  rateLimitHits = 0;
+}
+export function resetYahooState() {
+  hostIndex = 0;
+  hostBadUntil = [0, 0];
+  rateLimitedUntil = 0;
+  rateLimitHits = 0;
+  key = null;
+}
+/** Shared Yahoo Finance HTTP helper with query1/query2 failover and unified 429 cooldown */
+export async function yahooFetch(
+  urlPath,
+  { headers = {}, timeout = 12000, fetch: get = globalThis.fetch, now = Date.now } = {},
+) {
+  const t = now();
+  if (isRateLimited(t)) throw new Travlt('Yahoo asks for a pause');
+  if (hostIsBad(hostIndex, t) && !hostIsBad(1 - hostIndex, t)) hostIndex = 1 - hostIndex;
+  const first = hostIndex,
+    alt = 1 - first;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const idx = attempt === 0 ? first : alt;
+    if (attempt === 1) hostIndex = idx;
+    let r;
+    try {
+      r = await get(YAHOO_HOSTS[idx] + urlPath, { headers: { ...UA, ...headers }, signal: wait(timeout) });
+    } catch (e) {
+      hostBadUntil[idx] = now() + HOST_BAD_MS;
+      lastErr = e;
+      if (attempt === 0) continue;
+      throw e;
+    }
+    if (r.status === 429) {
+      const cur = now();
+      hostBadUntil[idx] = cur + HOST_BAD_MS;
+      if (attempt === 0 && !hostIsBad(alt, cur)) continue;
+      noteRateLimit(cur);
+      throw new Travlt('Yahoo asks for a pause');
+    }
+    if (r.status >= 500) {
+      hostBadUntil[idx] = now() + HOST_BAD_MS;
+      lastErr = Object.assign(new Error('Yahoo answered ' + r.status), { code: r.status });
+      if (attempt === 0) continue;
+      return r;
+    }
+    hostBadUntil[idx] = 0;
+    hostIndex = idx;
+    if (r.ok) clearRateLimit();
+    return r;
+  }
+  throw lastErr || new Error('Yahoo does not answer');
+}
+async function fetchJson(urlPath, h = {}) {
+  const r = await yahooFetch(urlPath, { headers: h });
   if (!r.ok) throw Object.assign(new Error('Yahoo answered ' + r.status), { code: r.status });
   return r.json();
 }
@@ -21,7 +110,7 @@ export async function spark(syms, days = 5) {
   const result = [];
   for (let i = 0; i < syms.length; i += PER_CALL) {
     const j = await fetchJson(
-      `${V}v7/finance/spark?symbols=${syms
+      `v7/finance/spark?symbols=${syms
         .slice(i, i + PER_CALL)
         .map(encodeURIComponent)
         .join(',')}&range=${days}d&interval=5m&includePrePost=true`,
@@ -33,16 +122,22 @@ export async function spark(syms, days = 5) {
 let key = null;
 /* a call that needs the key; it is fetched again once when Yahoo no longer knows it */
 async function withKey(url) {
+  if (isRateLimited()) throw new Travlt('Yahoo asks for a pause');
   for (let n = 0; n < 2; n++) {
     if (!key) {
-      const r = await fetch('https://fc.yahoo.com/', { headers: UA, redirect: 'manual', signal: wait(8000) }),
-        cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; '),
-        c = await (await fetch(V + 'v1/test/getcrumb', { headers: { ...UA, cookie }, signal: wait(8000) })).text();
+      const r = await fetch('https://fc.yahoo.com/', { headers: UA, redirect: 'manual', signal: wait(8000) });
+      if (r.status === 429) {
+        noteRateLimit();
+        throw new Travlt('Yahoo asks for a pause');
+      }
+      const cookie = (r.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; '),
+        cr = await yahooFetch('v1/test/getcrumb', { headers: { cookie }, timeout: 8000 }),
+        c = cr.ok ? await cr.text() : '';
       if (!c || c.length > 30 || /[<{\s]/.test(c)) throw new Error('no key');
       key = { cookie, c };
     }
     try {
-      return await fetchJson(`${V}${url}&crumb=${encodeURIComponent(key.c)}`, { cookie: key.cookie });
+      return await fetchJson(`${url}&crumb=${encodeURIComponent(key.c)}`, { cookie: key.cookie });
     } catch (e) {
       if (e.code !== 401 && e.code !== 403) throw e;
       key = null;
@@ -129,6 +224,11 @@ const when = (sym, ms) => {
 const isEstimate = (a, rg, now) =>
   !!a.isEarningsDateEstimate &&
   !(rg === a.earningsTimestamp * 1000 && rg !== a.earningsTimestampStart * 1000 && rg <= now);
+/** True when Yahoo returned any non-null overnight or extended-hours quote update */
+export const hasOvernightQuote = (answer) =>
+  (answer?.quoteResponse?.result || []).some((a) =>
+    ['overnight', 'pre', 'post'].some((n) => a?.[n + 'MarketPrice'] != null && Number(a?.[n + 'MarketTime']) > 0),
+  );
 /** The latest prices: {sym:{price, time, close, earnings:{date, before, when, estimate}}}. The newest of regular, pre-market, after-hours and overnight trading wins */
 export function collectQuote(answer, day, now = Date.now()) {
   const t = times(day),

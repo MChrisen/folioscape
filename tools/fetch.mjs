@@ -1,15 +1,13 @@
 // Fetches one stock or currency from Yahoo. Only the symbol is sent. One call at a time and a short pause in between.
 import { parse, EARLIEST } from '../js/portfolio/prices.js';
-const OUT = 'https://query1.finance.yahoo.com/v8/finance/chart/',
-  wait = (ms) => new Promise((r) => setTimeout(r, ms));
+import { yahooFetch } from './day.mjs';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let queue = Promise.resolve();
 async function call(sym, q) {
-  for (let n = 0; n < 3; n++) {
-    const r = await fetch(OUT + encodeURIComponent(sym) + '?' + q, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(12000),
-    });
-    if (r.status === 429 || r.status >= 500) {
+  const path = `v8/finance/chart/${encodeURIComponent(sym)}?${q}`;
+  for (let n = 0; n < 2; n++) {
+    const r = await yahooFetch(path, { timeout: 12000 });
+    if (r.status >= 500) {
       await wait(1500 * (n + 1) ** 2);
       continue;
     }

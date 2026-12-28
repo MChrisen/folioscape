@@ -2,7 +2,7 @@
 // server.mjs calls `handle` first for every /api/ request; true means it has been answered.
 //   GET    /api/settings       the settings, and whether there is a PIN and this device has entered it. The only thing that can be read without it
 //   PUT    /api/settings
-//   POST   /api/unlock {pin}   PUT /api/pin {pin | null}
+//   POST   /api/unlock {pin}   PUT /api/pin {pin | null}   POST /api/sessions/clear   POST /api/reload
 //   GET    /api/search?q=      GET /api/close?s=&d=
 //   POST   /api/fingerprint    account hashes in, keyed fingerprints out
 //   PUT    /api/guest {on: true | false}   guest mode for every screen. The state itself comes along with GET /api/portfolio and as the event `guest`
@@ -19,6 +19,16 @@ import { clean, faults, resolve, ORIGINAL } from '../js/settings-schema.js';
 import { portfolioFault, hasTrades, version } from '../js/portfolio/validate.js';
 import { keyState, needsKeys, newSalt, fingerprint } from '../js/portfolio/fingerprint.js';
 import { pair } from '../js/currency.js';
+export const ACTIVE_TTL = 6 * 36e5,
+  SOLD_TTL = 7 * 864e5;
+/** Returns a symbol -> TTL lookup: active holdings & FX pairs use ACTIVE_TTL (6h); sold-only symbols use SOLD_TTL (7d) */
+export function ttlFor(groups) {
+  const soldOnly = new Set(groups?.sold || []);
+  for (const s of groups?.active || []) soldOnly.delete(s);
+  return (sym) => (soldOnly.has(sym) ? SOLD_TTL : ACTIVE_TTL);
+}
+/** True when a cached price entry is still fresh under ttl (clock rollbacks invalidate stale timestamps) */
+export const isFresh = (cached, now, ttl) => !!cached && Math.abs(now - cached.fetched) < ttl;
 const refuse = (reason, status, more) => Object.assign(new Error(reason), { reason, status, more });
 export async function createBoard({
   dir,
@@ -96,8 +106,11 @@ export async function createBoard({
       if (m.feeCurrency) amounts.add(m.feeCurrency);
     }
     const pairs = (set) => [...set].map((c) => pair(c, B)).filter((p) => p && valid.test(p)),
-      live = [...new Set([...pairs(money), ...shares])];
-    return { live, all: [...new Set([...live, ...pairs(amounts), ...sold])] };
+      live = [...new Set([...pairs(money), ...shares])],
+      active = [...new Set([...live, ...pairs(amounts)])],
+      activeSet = new Set(active),
+      soldOnly = [...new Set(sold)].filter((x) => !activeSet.has(x));
+    return { live, active, sold: soldOnly, all: [...active, ...soldOnly] };
   }
   const sameOrigin = (q) => {
     let from;
@@ -148,6 +161,19 @@ export async function createBoard({
       send('portfolio', 1);
       if (b.pin !== null) shutOut();
       return { ok: true, pin: access.on };
+    },
+    'POST /api/sessions/clear': async (q, r) => {
+      q.resume?.();
+      if (access.on) {
+        await access.clear(r);
+        shutOut();
+      }
+      return { ok: true };
+    },
+    'POST /api/reload': (q) => {
+      q.resume?.();
+      send('reload', 1);
+      return { ok: true };
     },
     'PUT /api/guest': async (q) => {
       const { on } = await body(q);
@@ -209,7 +235,12 @@ export async function createBoard({
       route = Object.hasOwn(routes, name) ? routes[name] : null;
     try {
       if (q.method !== 'GET' && route) sameOrigin(q);
-      if (!access.allowed(q) && name !== 'GET /api/settings' && name !== 'POST /api/unlock')
+      if (
+        !access.allowed(q) &&
+        name !== 'GET /api/settings' &&
+        name !== 'POST /api/unlock' &&
+        name !== 'GET /api/health'
+      )
         throw refuse('locked', 401);
       if (!route) return false;
       json(r, await route(q, r, u));

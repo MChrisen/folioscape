@@ -4,10 +4,13 @@
 //   FOLIOSCAPE_NOW=2026-12-24T17:20Z     trial: the server believes that is the time and plays back the day's prices from there. FOLIOSCAPE_SPEED=60 plays an hour in a minute
 //   PORT=8787  HOST=127.0.0.1 (this machine only)  FOLIOSCAPE_DATA=~/.folioscape (this is where the portfolio lives, outside the folder with the page)
 import http from 'node:http';
+import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { setTimeout as wallTimeout } from 'node:timers';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { load } from './tools/fetch.mjs';
 import { Logos, company } from './tools/logo.mjs';
 import { sectors } from './tools/sector.mjs';
@@ -19,19 +22,27 @@ import {
   collectQuote,
   merge,
   hasPrices,
+  hasOvernightQuote,
   looksLikeSplit,
   pause,
   tradeDate,
   tradingDay,
+  Travlt,
+  isRateLimited,
+  rateLimitRemaining,
+  rateLimitUntil,
 } from './tools/day.mjs';
 import { nextDay, useMarket } from './js/time.js';
 import { marketOf } from './js/markets.js';
-import { createBoard } from './tools/board-api.mjs';
+import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs';
 import { createReported } from './tools/reported.mjs';
+import { readJson, writeJson, createDaySaver } from './tools/storage.mjs';
+import { isLocalHost as local } from './tools/access.mjs';
 import { Market } from './js/portfolio/prices.js';
 import { calculate } from './js/portfolio/engine.js';
 import { version } from './js/portfolio/validate.js';
 import { reportsOn } from './js/reports.js';
+const execFileAsync = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url)),
   PORT = +process.env.PORT || 8787,
   HOST = process.env.HOST || '0.0.0.0',
@@ -39,7 +50,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url)),
     (process.env.FOLIOSCAPE_DATA || path.join(os.homedir(), '.folioscape')).replace(/^~(?=\/)/, os.homedir()),
   );
 const PRICES = path.join(DATA, 'prices'),
-  TTL = 30 * 60e3,
+  WARM_CHECK = 60 * 60e3,
   TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
@@ -61,35 +72,25 @@ if ((DATA + path.sep).startsWith(ROOT + path.sep)) {
 }
 await fs.mkdir(PRICES, { recursive: true, mode: 0o700 });
 await fs.chmod(DATA, 0o700);
-const read = async (f) => {
-    try {
-      return JSON.parse(await fs.readFile(f, 'utf8'));
-    } catch {
-      return null;
-    }
-  },
-  write = async (f, o, flush = false) => {
-    const t = f + '.' + process.pid + Date.now() + '.new';
-    try {
-      await fs.writeFile(t, JSON.stringify(o), { mode: 0o600, flush });
-      await fs.rename(t, f);
-    } catch (e) {
-      await fs.rm(t, { force: true }).catch(() => {});
-      throw e;
-    }
+const read = readJson,
+  writeTracked = (f, o) => {
+    const p = writeJson(f, o);
+    writing.add(p);
+    return p.finally(() => writing.delete(p));
   };
-/* ---- prices: one call at a time to Yahoo, and at most once every half hour per symbol ---- */
+/* ---- prices: one call at a time to Yahoo; calm TTLs (6h active/FX, 7d sold-only; missing fetches right away) ---- */
 const SYM = /^[A-Z0-9][A-Z0-9.^=-]{0,14}$/,
   MOST = 60 /* symbols in one question; js/portfolio/store.js asks for more in several */,
   running = new Map(),
   writing = new Set(),
   file = (s) => path.join(PRICES, encodeURIComponent(s) + '.json');
 /* goes up when everything is deleted. A price or a logo that was on its way then must not leave its symbol behind */
-let round = 0;
+let round = 0,
+  shuttingDown = false;
 /* patience: how long to wait for a symbol whose prices are not here yet, in ms. One that is only old is answered with what there is, unless the patience is endless */
-async function priceOf(s, patience = Infinity, ttl = TTL) {
+async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL) {
   const c = await read(file(s)),
-    fresh = c && Math.abs(Date.now() - c.fetched) < ttl; /* a clock that has been set back must not keep old prices */
+    fresh = isFresh(c, Date.now(), ttl); /* a clock that has been set back must not keep old prices */
   if (fresh) return c;
   if (!running.has(s)) {
     const mine = round,
@@ -97,9 +98,7 @@ async function priceOf(s, patience = Infinity, ttl = TTL) {
         .then(async (a) => {
           const n = { fetched: Date.now(), a: a ?? c?.a ?? null /* a delisted stock keeps its last known prices */ };
           if (mine !== round) return n;
-          const w = write(file(s), n);
-          writing.add(w);
-          await w.finally(() => writing.delete(w));
+          await writeTracked(file(s), n);
           if (isNews(s, c?.a, n.a)) news = true;
           return n;
         })
@@ -125,13 +124,13 @@ function tellNews() {
   told = Date.now();
   send('prices', 1);
 }
-async function pricesFor(syms, patience) {
+async function pricesFor(syms, patience = Infinity, ttl = ACTIVE_TTL) {
   const stocks = {},
     missing = [],
     old = [];
   await Promise.all(
     syms.map(async (s) => {
-      const c = await priceOf(s, patience);
+      const c = await priceOf(s, patience, typeof ttl === 'function' ? ttl(s) : ttl);
       if (c.a) stocks[s] = c.a;
       else if (!c.old) missing.push(s);
       if (c.old) old.push(s);
@@ -153,11 +152,19 @@ const board = await createBoard({
     },
     /* a stream is only checked when it is opened, so they all have to be opened again */
     shutOut() {
-      for (const l of listeners) l.end();
-      listeners.clear();
+      for (const [l, cleanup] of [...listeners]) {
+        cleanup();
+        try {
+          l.end();
+        } catch {}
+      }
     },
     async onForget() {
       day = null;
+      daySaver.reset();
+      lastQuoteAt = 0;
+      lastSparkOkAt = 0;
+      hasOvernight = false;
       round++;
       running.clear();
       await sector.forget();
@@ -167,19 +174,26 @@ const board = await createBoard({
       await LOGOS.forget();
     },
   }),
-  symbols = async (t, which = 'live') => (await board.symbols(t, SYM, async (s) => (await read(file(s)))?.a?.v))[which];
+  symbolGroups = (t) => board.symbols(t, SYM, async (s) => (await read(file(s)))?.a?.v),
+  symbols = async (t, which = 'live') => (await symbolGroups(t))[which];
 let soon = null,
   tries = 0;
 async function warm() {
-  const s = await symbols(await board.portfolio(), 'all');
-  if (s.length) {
-    const p = await pricesFor(s);
+  if (shuttingDown) return;
+  const g = await symbolGroups(await board.portfolio());
+  if (g.all.length) {
+    const p = await pricesFor(g.all, Infinity, ttlFor(g));
     clearTimeout(soon);
     /* a symbol there are no prices for at all is asked for again after one minute, two, four, and then every five. A screen may be waiting for it */
-    if (p.old.some((x) => !p.stocks[x])) soon = setTimeout(warm, Math.min(3e5, 6e4 * 2 ** tries++));
-    else tries = 0;
+    if (!shuttingDown && p.old.some((x) => !p.stocks[x])) {
+      const waitMs = Math.max(
+        Math.min(3e5, 6e4 * 2 ** tries++),
+        isRateLimited() ? rateLimitRemaining() + 1e3 : 0,
+      );
+      soon = setTimeout(warm, waitMs);
+    } else tries = 0;
   }
-  await warmLogo();
+  if (!shuttingDown) await warmLogo();
 }
 /* logos for the report days: fetched at leisure, one company at a time, and stored for months. See tools/logo.mjs */
 const LOGOS = new Logos(path.join(DATA, 'logos'));
@@ -208,13 +222,19 @@ const START = Date.now(),
 let day = TRIAL ? null : await read(DAY_FILE),
   failures = 0,
   lastSpark = 0,
+  lastSparkOkAt = 0,
+  lastQuoteAt = 0,
+  hasOvernight = false,
   switchDay = '',
   dayClock = null;
+const daySaver = createDaySaver({ file: DAY_FILE, write: writeTracked, initial: day });
 /* the quick prices have their own pause when Yahoo refuses them, and a symbol Yahoo does not know is only asked for once ahead of time */
 let quoteError = 0,
   quoteAgain = 0,
+  quoteRateLimited = false,
   asked = new Set();
 async function refreshDay() {
+  if (shuttingDown) return;
   clearTimeout(dayClock);
   let syms = [];
   try {
@@ -233,29 +253,37 @@ async function refreshDay() {
       let sp = null,
         qu = null,
         lastFault = null;
-      if (!TRIAL && (now >= quoteAgain || quoteAgain - now > 18e5))
+      if (!TRIAL && !isRateLimited(now) && (now >= quoteAgain || quoteAgain - now > 18e5))
         /* longer than any pause: the clock was set back */
         await quote(syms)
           .then((q) => {
             qu = collectQuote(q, D, now);
             if (!hasPrices(null, qu)) throw new Error('empty answer');
             quoteError = 0;
+            quoteRateLimited = false;
+            lastQuoteAt = now;
+            if (hasOvernightQuote(q)) hasOvernight = true;
           })
           .catch((e) => {
             lastFault = e;
             qu = null;
-            quoteAgain = now + Math.min(18e5, 6e4 * 2 ** quoteError++);
+            const limited = e instanceof Travlt;
+            quoteRateLimited = limited;
+            quoteAgain = now + Math.min(18e5, (limited ? 18e4 : 6e4) * 2 ** quoteError++);
           });
-      /* the whole course every five minutes, or every other minute when the fast prices do not respond */
+      /* the whole course every five minutes, or every other minute when fast prices fail without a rate limit */
+      const sparkEvery = qu || quoteRateLimited || isRateLimited(now) ? 3e5 : 12e4;
       if (
         TRIAL
           ? !raw || now - lastSpark > 3e5 * SPEED
-          : Math.abs(now - lastSpark) > (qu ? 3e5 : 12e4) || syms.some((s) => !day?.stocks?.[s] && !asked.has(s))
+          : !isRateLimited(now) &&
+            (Math.abs(now - lastSpark) > sparkEvery || syms.some((s) => !day?.stocks?.[s] && !asked.has(s)))
       )
         await (TRIAL && raw ? Promise.resolve(raw) : spark(syms))
           .then((s) => {
             raw = s;
             lastSpark = now;
+            lastSparkOkAt = now;
             syms.forEach((x) => asked.add(x));
           })
           .catch((e) => (lastFault = e));
@@ -266,11 +294,8 @@ async function refreshDay() {
         day = mixed;
         await checkReports(t, D, now, syms);
         send('day', day);
-        if (!TRIAL)
-          await write(DAY_FILE, day).catch(
-            () => {},
-          ); /* the screens come first: a full or read-only card must not stop them */
-      } else if (lastFault || sp || Math.abs(now - lastSpark) > 12e4)
+        if (!TRIAL) await daySaver.save(day);
+      } else if (lastFault || sp || Math.abs(now - lastSpark) > sparkEvery)
         throw lastFault || new Error('no prices in the answer');
     }
   } catch (e) {
@@ -282,7 +307,15 @@ async function refreshDay() {
           '). The board shows the latest prices, and it will try again.',
       );
   }
-  dayClock = setTimeout(refreshDay, !syms.length ? 6e4 : TRIAL ? Math.max(2e3, 2e4 / SPEED) : pause(clock(), failures));
+  if (!shuttingDown) {
+    const now = clock(),
+      waitMs = !syms.length
+        ? 6e4
+        : TRIAL
+          ? Math.max(2e3, 2e4 / SPEED)
+          : Math.max(pause(now, failures), isRateLimited(now) ? rateLimitRemaining(now) + 1e3 : 0);
+    dayClock = setTimeout(refreshDay, waitMs);
+  }
 }
 /* today's reports: are they out? The date is the user's own or Yahoo's, by the same rule as on the board */
 const reported = createReported(earnings);
@@ -339,14 +372,95 @@ async function withSplit(D, sp, qu, now) {
   return merge(day, sp, qu, D, now, out);
 }
 /* ---- answers ---- */
-const listeners = new Set(),
+const SSE_MAX_BUFFER = 262144,
+  listeners = new Map(),
+  dropListener = (l) => {
+    const cleanup = listeners.get(l);
+    if (cleanup) cleanup();
+    else listeners.delete(l);
+    try {
+      if (!l.destroyed) l.destroy();
+    } catch {}
+  },
+  writeSse = (l, payload) => {
+    if (l.destroyed || l.writableEnded || l.writableLength > SSE_MAX_BUFFER) {
+      dropListener(l);
+      return;
+    }
+    try {
+      l.write(payload);
+    } catch {
+      dropListener(l);
+    }
+  },
   send = (name, o) => {
-    for (const l of listeners) l.write(`event: ${name}\ndata: ${JSON.stringify(o)}\n\n`);
+    const payload = `event: ${name}\ndata: ${JSON.stringify(o)}\n\n`;
+    for (const l of [...listeners.keys()]) writeSse(l, payload);
   },
   json = (r, o, k = 200) => {
     r.writeHead(k, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     r.end(JSON.stringify(o));
   };
+/* ---- health: lightweight status without any portfolio values, trades, or secrets ---- */
+async function diskFreeMB(dir) {
+  try {
+    const s = await fs.statfs(dir),
+      bytes = Number(s.bavail) * Number(s.bsize);
+    return Number.isFinite(bytes) ? Math.floor(bytes / 1048576) : null;
+  } catch {
+    return null;
+  }
+}
+async function readPiTempC() {
+  try {
+    const n = Number((await fs.readFile('/sys/class/thermal/thermal_zone0/temp', 'utf8')).trim());
+    return Number.isFinite(n) ? Math.round((n / 1000) * 10) / 10 : null;
+  } catch {
+    return null;
+  }
+}
+const throttled = { at: 0, value: null, unavailable: process.platform !== 'linux', pending: null };
+async function readPiThrottled() {
+  if (throttled.unavailable) return null;
+  if (throttled.at && Math.abs(Date.now() - throttled.at) < 60e3) return throttled.value;
+  if (throttled.pending) return throttled.pending;
+  throttled.pending = (async () => {
+    try {
+      const { stdout } = await execFileAsync('vcgencmd', ['get_throttled'], { timeout: 1500 }),
+        m = /throttled=0x([0-9a-f]+)/i.exec(stdout);
+      throttled.value = m ? parseInt(m[1], 16) !== 0 : null;
+      throttled.at = Date.now();
+    } catch (e) {
+      if (e?.code === 'ENOENT' || e?.code === 'EACCES') throttled.unavailable = true;
+      throttled.value = null;
+      throttled.at = Date.now();
+    } finally {
+      throttled.pending = null;
+    }
+    return throttled.value;
+  })();
+  return throttled.pending;
+}
+async function health() {
+  const [freeMB, piTempC, piThrottled] = await Promise.all([diskFreeMB(DATA), readPiTempC(), readPiThrottled()]);
+  return {
+    ok: true,
+    uptime: Math.floor(process.uptime()),
+    memMB: Math.round(process.memoryUsage.rss() / 1048576),
+    diskFreeMB: freeMB,
+    piTempC,
+    piThrottled,
+    lanOpenWithoutPin: Boolean(!board.access.on && HOST !== '127.0.0.1' && HOST !== '::1' && HOST !== 'localhost'),
+    screens: listeners.size,
+    yahoo: {
+      lastQuoteAt,
+      lastSparkAt: lastSparkOkAt,
+      rateLimitedUntil: rateLimitUntil(clock()),
+      errors: failures,
+      hasOvernight,
+    },
+  };
+}
 /* a request that is too large is heard to the end and thrown away, otherwise the sender never gets to read the answer. There is an end to that too */
 const LARGEST = 12e6,
   body = (q) =>
@@ -368,26 +482,17 @@ const LARGEST = 12e6,
       );
       q.on('error', refuse);
     });
-/* only this machine and the local network: a foreign website that points its name here is not allowed to read along */
-const local = (h) => {
-  const n = (h || '').replace(/:\d+$/, '').toLowerCase();
-  return (
-    n === 'localhost' ||
-    /^\d+\.\d+\.\d+\.\d+$/.test(n) ||
-    /^\[[0-9a-f:]+\]$/.test(n) ||
-    n.endsWith('.local') ||
-    (!!n && !n.includes('.'))
-  );
-};
 /* how long a screen waits for prices that are not here yet. It gets what there is, and the rest is announced with the event `prices` */
 const PATIENCE = 3e3;
 async function api(q, r, u) {
   /* the browser says it itself when a page from elsewhere is asking */
   if (q.headers['sec-fetch-site'] === 'cross-site') return json(r, { error: 'refused' }, 403);
+  if (u.pathname === '/api/health' && q.method === 'GET') return json(r, await health());
   if (await board.handle(q, r, u)) return;
   if (u.pathname === '/api/portfolio' && q.method === 'GET') {
     const t = await board.portfolio(),
-      p = t && (await pricesFor(await symbols(t, 'all'), PATIENCE));
+      g = t && (await symbolGroups(t)),
+      p = g && (await pricesFor(g.all, PATIENCE, ttlFor(g)));
     return json(r, {
       guest: board.guest(),
       state: t,
@@ -425,21 +530,29 @@ async function api(q, r, u) {
   if (u.pathname === '/api/events' && q.method === 'GET') {
     /* saved: which portfolio is the newest, so a screen that was cut off finds out what it missed */
     const saved = version(await board.portfolio());
+    q.socket?.setKeepAlive?.(true, 15000);
     r.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-    r.write(
+    let closed = false;
+    const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(p);
+        listeners.delete(r);
+      },
+      p = setInterval(() => writeSse(r, 'event: ping\ndata: 1\n\n'), 30e3);
+    listeners.set(r, cleanup);
+    q.on('close', cleanup);
+    r.on('close', cleanup);
+    r.on('error', cleanup);
+    writeSse(
+      r,
       `retry: 5000\n\nevent: guest\ndata: ${JSON.stringify(board.guest())}\n\nevent: saved\ndata: ${JSON.stringify(saved)}\n\n`,
     );
-    listeners.add(r);
-    const p = setInterval(() => r.write(': still here\n\n'), 25e3);
-    q.on('close', () => {
-      clearInterval(p);
-      listeners.delete(r);
-    });
     return;
   }
   json(r, { error: 'missing' }, 404);
 }
-http
+const server = http
   .createServer(async (q, r) => {
     try {
       if (!local(q.headers.host)) return json(r, { error: 'refused' }, 403);
@@ -483,4 +596,29 @@ http
   });
 refreshDay();
 warm();
-setInterval(warm, TTL + 6e4);
+const warmInterval = setInterval(warm, WARM_CHECK);
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const forceExit = wallTimeout(() => process.exit(0), 5000);
+  forceExit.unref();
+  clearInterval(warmInterval);
+  clearTimeout(soon);
+  clearTimeout(dayClock);
+  for (const [l, cleanup] of [...listeners]) {
+    cleanup();
+    try {
+      l.end();
+    } catch {}
+  }
+  const closed = new Promise((done) => server.close(done));
+  server.closeIdleConnections?.();
+  if (!TRIAL) await daySaver.flush().catch(() => {});
+  await Promise.allSettled([...writing]);
+  server.closeAllConnections?.();
+  await closed;
+  clearTimeout(forceExit);
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

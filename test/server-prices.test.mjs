@@ -337,4 +337,31 @@ describe('prices on a real server', { concurrency: 4 }, () => {
       },
       { speed: 1800 },
     ));
+  test('sold-only stocks stay cached for 7 days while active holdings refresh after 6 hours', () =>
+    run(
+      { AAA: X, OLD: X },
+      async ({ save, set, get, until, data }) => {
+        await save(['AAA'], ['OLD']);
+        const file = (s) => path.join(data, `prices/${s}.json`),
+          read = (s) => fs.readFile(file(s), 'utf8').then(JSON.parse);
+        await until(async () => (await read('AAA')).a && (await read('OLD')).a);
+        const now = (await read('AAA')).fetched;
+        /* age both: AAA to 7h (stale for active 6h TTL), OLD to 1d (still fresh for sold 7d TTL) */
+        await fs.writeFile(file('AAA'), JSON.stringify({ ...(await read('AAA')), fetched: now - 7 * 36e5 }));
+        await fs.writeFile(file('OLD'), JSON.stringify({ ...(await read('OLD')), fetched: now - 24 * 36e5 }));
+        await set({ AAA: { close: 100, price: 155 }, OLD: { close: 100, price: 188 } });
+        await get('/api/portfolio');
+        await until(async () => (await read('AAA')).a.last === 155);
+        await wait(250);
+        assert.equal((await read('OLD')).a.last, 102, 'sold symbol kept cached under 7d TTL');
+      },
+      { portfolio: ['AAA'] },
+    ));
+  test('SSE streams send real ping events every 30s', () =>
+    run({ AAA: X }, async ({ listen, until }) => {
+      const l = listen('ping');
+      await until(() => Promise.resolve(l.got.length > 0), 4000);
+      assert.equal(l.got[0], 'event: ping\ndata: 1');
+      l.stop();
+    }));
 });
