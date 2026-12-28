@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Folioscape: serves the board and the settings, stores the portfolio locally and fetches prices. No dependencies.
-//   node server.mjs            http://localhost:8787, and on the machine's address for phone and Mac on the same network
+//   node server.mjs [--open]   http://localhost:8787, and on the machine's address for phone, computer and TV on the same network
 //   FOLIOSCAPE_NOW=2026-12-24T17:20Z     trial: the server believes that is the time and plays back the day's prices from there. FOLIOSCAPE_SPEED=60 plays an hour in a minute
 //   PORT=8787  HOST=127.0.0.1 (this machine only)  FOLIOSCAPE_DATA=~/.folioscape (this is where the portfolio lives, outside the folder with the page)
 import http from 'node:http';
@@ -38,6 +38,7 @@ import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs'
 import { createReported } from './tools/reported.mjs';
 import { readJson, writeJson, createDaySaver } from './tools/storage.mjs';
 import { isLocalHost as local } from './tools/access.mjs';
+import { pickLanUrls, wantsOpen, alreadyRunning, openBrowser } from './tools/launch.mjs';
 import { Market } from './js/portfolio/prices.js';
 import { calculate } from './js/portfolio/engine.js';
 import { version } from './js/portfolio/validate.js';
@@ -46,6 +47,8 @@ const execFileAsync = promisify(execFile);
 const ROOT = path.dirname(fileURLToPath(import.meta.url)),
   PORT = +process.env.PORT || 8787,
   HOST = process.env.HOST || '0.0.0.0',
+  LAN_EXPOSED = HOST !== '127.0.0.1' && HOST !== '::1' && HOST !== 'localhost',
+  lanUrls = () => (LAN_EXPOSED ? pickLanUrls(os.networkInterfaces(), PORT) : []),
   DATA = path.resolve(
     (process.env.FOLIOSCAPE_DATA || path.join(os.homedir(), '.folioscape')).replace(/^~(?=\/)/, os.homedir()),
   );
@@ -450,7 +453,8 @@ async function health() {
     diskFreeMB: freeMB,
     piTempC,
     piThrottled,
-    lanOpenWithoutPin: Boolean(!board.access.on && HOST !== '127.0.0.1' && HOST !== '::1' && HOST !== 'localhost'),
+    lanOpenWithoutPin: Boolean(!board.access.on && LAN_EXPOSED),
+    lanUrl: lanUrls()[0] || null,
     screens: listeners.size,
     yahoo: {
       lastQuoteAt,
@@ -552,51 +556,51 @@ async function api(q, r, u) {
   }
   json(r, { error: 'missing' }, 404);
 }
-const server = http
-  .createServer(async (q, r) => {
-    try {
-      if (!local(q.headers.host)) return json(r, { error: 'refused' }, 403);
-      const u = new URL(q.url, 'http://x');
-      if (u.pathname.startsWith('/api/')) return await api(q, r, u);
-      if (q.method !== 'GET' && q.method !== 'HEAD') return json(r, { error: 'missing' }, 405);
-      let p = decodeURIComponent(u.pathname);
-      if (p.endsWith('/')) p += 'index.html';
-      const f = path.join(ROOT, path.normalize(p)),
-        t = TYPES[path.extname(f)];
-      if (!t || !f.startsWith(ROOT + path.sep) || /[/\\]\./.test(p)) return json(r, { error: 'missing' }, 404);
-      let d = await fs.readFile(f);
-      if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, '<html data-server');
-      r.writeHead(200, { 'Content-Type': t, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-      r.end(q.method === 'HEAD' ? undefined : d);
-    } catch (e) {
-      if (!r.headersSent)
-        json(r, { error: e.code === 'ENOENT' ? 'missing' : 'failed' }, e.code === 'ENOENT' ? 404 : 500);
-      else r.end();
-    }
-  })
-  .on('error', (e) => {
-    console.error(
-      e.code === 'EADDRINUSE'
-        ? `Port ${PORT} is already in use. Is Folioscape running already? Otherwise choose another port: PORT=8788 node server.mjs`
-        : `The server could not start: ${e.message}`,
-    );
-    process.exit(1);
-  })
-  .listen(PORT, HOST, () => {
-    const n =
-      HOST === '0.0.0.0'
-        ? Object.values(os.networkInterfaces())
-            .flat()
-            .filter((i) => i.family === 'IPv4' && !i.internal)
-            .map((i) => i.address)
-        : [];
-    console.log(
-      `Folioscape\nBoard:        http://localhost:${PORT}/\nSettings:     http://localhost:${PORT}/config.html${n.map((a) => `\nFrom a phone: http://${a}:${PORT}/config.html`).join('')}\nPortfolio:    kept in ${DATA}`,
-    );
-  });
-refreshDay();
-warm();
-const warmInterval = setInterval(warm, WARM_CHECK);
+const server = http.createServer(async (q, r) => {
+  try {
+    if (!local(q.headers.host)) return json(r, { error: 'refused' }, 403);
+    const u = new URL(q.url, 'http://x');
+    if (u.pathname.startsWith('/api/')) return await api(q, r, u);
+    if (q.method !== 'GET' && q.method !== 'HEAD') return json(r, { error: 'missing' }, 405);
+    let p = decodeURIComponent(u.pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const f = path.join(ROOT, path.normalize(p)),
+      t = TYPES[path.extname(f)];
+    if (!t || !f.startsWith(ROOT + path.sep) || /[/\\]\./.test(p)) return json(r, { error: 'missing' }, 404);
+    let d = await fs.readFile(f);
+    if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, '<html data-server');
+    r.writeHead(200, { 'Content-Type': t, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    r.end(q.method === 'HEAD' ? undefined : d);
+  } catch (e) {
+    if (!r.headersSent)
+      json(r, { error: e.code === 'ENOENT' ? 'missing' : 'failed' }, e.code === 'ENOENT' ? 404 : 500);
+    else r.end();
+  }
+});
+let warmInterval = null;
+server.on('error', async (e) => {
+  if (e.code === 'EADDRINUSE' && wantsOpen() && !TRIAL && (await alreadyRunning(`http://127.0.0.1:${PORT}`))) {
+    console.log(`Folioscape is already running at http://localhost:${PORT}/`);
+    openBrowser(`http://localhost:${PORT}/`);
+    process.exit(0);
+  }
+  console.error(
+    e.code === 'EADDRINUSE'
+      ? `Port ${PORT} is already in use. Is Folioscape running already? Otherwise choose another port: PORT=8788 node server.mjs`
+      : `The server could not start: ${e.message}`,
+  );
+  process.exit(1);
+});
+server.listen(PORT, HOST, () => {
+  const urls = lanUrls();
+  console.log(
+    `Folioscape\nBoard:        http://localhost:${PORT}/\nSettings:     http://localhost:${PORT}/config.html${urls.map((u) => `\nFrom a phone: ${u}/config.html\nOn a TV:      ${u}/?tv`).join('')}\nPortfolio:    kept in ${DATA}`,
+  );
+  if (wantsOpen() && !TRIAL) openBrowser(`http://localhost:${PORT}/`);
+  refreshDay();
+  warm();
+  warmInterval = setInterval(warm, WARM_CHECK);
+});
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;

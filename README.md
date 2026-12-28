@@ -10,7 +10,7 @@ The day's price curve is the land. The weather is your result.<br>You can tell h
 
 Right in your browser, with nothing to install. Play a day, change the weather or try an earnings day.
 
-[Quick start](#quick-start) · [Features](#features) · [Guide](docs/guide.md) · [Raspberry Pi](docs/raspberry-pi.md) · [Make your own theme](docs/development.md#themes)
+[Quick start](#quick-start) · [Features](#features) · [Guide](docs/guide.md) · [PC & TV](docs/tv.md) · [Raspberry Pi](docs/raspberry-pi.md) · [Make your own theme](docs/development.md#themes)
 
 <a href="https://mchrisen.github.io/folioscape/"><img src="docs/images/a-day.webp" width="100%" alt="Five moments of a trading day: the man asleep by the fire at night, coffee at sunrise, a grey morning, a chase after his hat at midday and a dance by the gramophone at sunset"></a>
 
@@ -117,23 +117,23 @@ Drop in the file from your broker or type the trades yourself. If the format is 
 
 You need [Node.js](https://nodejs.org) 22 or newer.
 
+Download the folder or clone the repository, then double-click `Start Folioscape.command` (Mac) or `Start Folioscape.bat` (Windows). Your browser opens on the board by itself.
+
+From a terminal:
+
 ```bash
 git clone https://github.com/MChrisen/folioscape.git
-```
-
-```bash
 cd folioscape
+node server.mjs --open
 ```
 
-```bash
-node server.mjs
-```
-
-Open `http://localhost:8787`. You will see an invented portfolio, with buttons under the board to try the weather, the seasons and the earnings days.
+You will see an invented portfolio, with buttons under the board to try the weather, the seasons and the earnings days.
 
 When you are ready for your own, open `http://localhost:8787/config.html`, add your trades and save. The board changes by itself.
 
-**On the wall:** Folioscape is designed for a Raspberry Pi 5 and a 1920 × 1080 screen. The [Raspberry Pi guide](docs/raspberry-pi.md) starts it with the machine and opens it in full screen. It has not been tried on a Pi yet, so tell us how it goes.
+**On a computer or TV:** You do not need a Raspberry Pi — Folioscape runs on any Mac, Windows PC, Smart TV or Apple TV. See the [PC & TV guide](docs/tv.md).
+
+**On the wall:** Folioscape is also set up for a Raspberry Pi 5 and a 1920 × 1080 screen. The [Raspberry Pi guide](docs/raspberry-pi.md) starts it with the machine and opens it in full screen. It has not been tried on a Pi yet, so tell us how it goes.
 
 ## Which brokers?
 
@@ -162,6 +162,7 @@ There is also an empty template to fill in.
 ## Learn more
 
 - **[Guide](docs/guide.md):** read the board, add a portfolio, all settings, guest mode
+- **[PC & TV](docs/tv.md):** run on a Mac, Windows PC, Smart TV or Apple TV without a Raspberry Pi
 - **[Raspberry Pi](docs/raspberry-pi.md):** from an empty Pi to a board on the wall
 - **[Development](docs/development.md):** make a theme, server options, how the code is organised, tests
 

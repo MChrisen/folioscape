@@ -71,6 +71,7 @@ Set these as environment variables.
 | `FOLIOSCAPE_DATA` | `~/.folioscape` | Where the portfolio is stored. It must be outside the project folder |
 | `FOLIOSCAPE_NOW` | now | Replay a past trading day from this moment, for example `2026-12-23T14:00Z` |
 | `FOLIOSCAPE_SPEED` | `1` | How fast the replay runs. `60` turns an hour into a minute |
+| `FOLIOSCAPE_OPEN` | off | Set to `1` (or pass `--open`) to open the board in the default browser, reusing an already running server |
 
 ## Try any moment
 
