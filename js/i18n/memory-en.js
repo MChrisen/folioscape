@@ -1,0 +1,22 @@
+// English: the world that remembers, and the milestones. The same keys as memory-da.js.
+export default {
+  'memory.million': 'M',
+  'memory.milestone': 'Passed {amount}',
+  'row.yearBest': 'Best day of the year',
+  'row.yearWorst': 'Worst day of the year',
+  'row.streak': '{nth} day up in a row',
+  'row.streakLong': '{n} days up in a row',
+  'nth.5': 'Fifth',
+  'nth.6': 'Sixth',
+  'nth.7': 'Seventh',
+  'nth.8': 'Eighth',
+  'nth.9': 'Ninth',
+  'nth.10': 'Tenth',
+  'antic.laystone': 'Lays a stone on the cairn',
+  'antic.planttree': 'Plants a tree',
+  'demo.month': '1 month',
+  'demo.year': '1 year',
+  'demo.years': '6 years',
+  'demo.milestone': 'Milestone',
+  'demo.memory': 'A world that remembers',
+};

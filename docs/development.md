@@ -1,0 +1,77 @@
+[← Folioscape](../README.md)
+
+# Development
+
+- [Run it](#run-it)
+- [Themes](#themes)
+- [Server options](#server-options)
+- [Try any moment](#try-any-moment)
+
+## Run it
+
+Start the board:
+
+```bash
+node server.mjs
+```
+
+Run the tests:
+
+```bash
+node --test test/*.test.mjs
+```
+
+Plain ES modules and WebGL2, no framework and no build. Edit a file and reload.
+
+| Where | What |
+|---|---|
+| `server.mjs`, `tools/` | Serves the page, stores the portfolio, fetches prices, industries and wordmarks |
+| `js/main.js` | Puts the board together |
+| `js/sky.js`, `js/plus.js`, `js/minus.js` | Sky, land and weather |
+| `js/rules.js`, `js/special-days.js` | What belongs to the day |
+| `js/themes/` | Company and industry themes |
+| `js/portfolio/` | Reads trades and works out holdings, cost and splits |
+| `js/i18n/` | The texts. A new language is two files and an entry in `js/i18n.js` |
+| `test/` | Tests, with a stand-in for Yahoo |
+
+Contributions are welcome. Please do not put real trades, account numbers or broker exports in issues, tests or pull requests.
+
+## Themes
+
+A stock reporting earnings changes the whole landscape for the day. A stock up at least 5% sends a visitor into the ordinary one.
+
+**Companies with a world of their own**
+
+| Company | Earnings day | Visitor |
+|---|---|---|
+| SpaceX | Mars with a Starship | A Starship taking off far away, and a train of Starlink satellites at night |
+| Tesla | A green future with Terafab, robotaxis and Optimus | Optimus and a Cybercab |
+| Palantir | A mountain range under surveillance | A drone |
+| Anthropic | Layers of warm paper and dandelions | A folded paper bird and dandelion seeds |
+
+**Every other company** gets a landscape for its industry: still water in the valley and a motif in the mist. There are ten, among them basalt columns for chips, white terraces for health, wind turbines for energy and harbour cranes for industry. The industry is looked up automatically.
+
+On an earnings day the company's own wordmark is shown if one can be found on Wikimedia Commons. Otherwise the board writes its name.
+
+**Adding one**
+
+- **An industry** is one line in `js/themes/general/sectors.js`, plus a drawing in `pictures.js` if you want a new motif.
+- **A company** is one file in `js/themes/`, listed in `js/themes/index.js`. `js/themes/spacex.js` is a good one to start from. Only the themes a portfolio needs are compiled.
+
+Two rules keep the board calm: nothing man-made bends along the price curve, and nothing flashes when a price changes.
+
+## Server options
+
+Set these as environment variables.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8787` | The port |
+| `HOST` | `0.0.0.0` | `127.0.0.1` lets only this machine open the page |
+| `FOLIOSCAPE_DATA` | `~/.folioscape` | Where the portfolio is stored. It must be outside the project folder |
+| `FOLIOSCAPE_NOW` | now | Replay a past trading day from this moment, for example `2026-12-23T14:00Z` |
+| `FOLIOSCAPE_SPEED` | `1` | How fast the replay runs. `60` turns an hour into a minute |
+
+## Try any moment
+
+Without a portfolio, the row of buttons under the board tries out times of day, results, themes and rare events. The same can be done from the address, for example `?time=evening&result=5&lang=en`.

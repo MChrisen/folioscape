@@ -1,0 +1,22 @@
+// Danish: the world that remembers, and the milestones. The same keys as memory-en.js.
+export default {
+  'memory.million': '\u00a0mio.',
+  'memory.milestone': 'Rundede {amount}',
+  'row.yearBest': 'Årets bedste dag',
+  'row.yearWorst': 'Årets værste dag',
+  'row.streak': '{nth} dag i plus',
+  'row.streakLong': '{n}. dag i plus',
+  'nth.5': 'Femte',
+  'nth.6': 'Sjette',
+  'nth.7': 'Syvende',
+  'nth.8': 'Ottende',
+  'nth.9': 'Niende',
+  'nth.10': 'Tiende',
+  'antic.laystone': 'Lægger en sten på varden',
+  'antic.planttree': 'Planter et træ',
+  'demo.month': '1 måned',
+  'demo.year': '1 år',
+  'demo.years': '6 år',
+  'demo.milestone': 'Milepæl',
+  'demo.memory': 'En verden, der husker',
+};

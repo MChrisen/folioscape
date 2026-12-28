@@ -1,0 +1,372 @@
+:root {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  margin: 0;
+  background: #0e1012;
+  color: #ecebe7;
+  font:
+    16px/1.5 'Albert Sans',
+    system-ui,
+    sans-serif;
+}
+body {
+  overflow-x: clip;
+}
+#frame {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #000;
+}
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  color: var(--ink);
+  transition: color 1.4s;
+}
+#gl,
+#sv {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+}
+#man {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 300px;
+  height: 250px;
+  pointer-events: none;
+}
+#tree {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 420px;
+  height: 190px;
+  pointer-events: none;
+  opacity: 0;
+}
+.thing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+#special {
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 12px;
+  opacity: 0;
+  transition: opacity 1.2s;
+}
+#special.shown {
+  opacity: 1;
+}
+.still #special {
+  transition: none;
+}
+/* report day: the companies' lettering (or names) on their own line, the text below like the rest of the column.
+   The first two lines have fixed heights, so "Earnings today" stays on the same baseline whatever stands above and below it */
+#special:has(.logos),
+#special:has(.names) {
+  font-weight: 500;
+  white-space: nowrap;
+}
+#special .names {
+  font-weight: 600;
+  line-height: 45px;
+}
+/* the letters stand on the baseline the names would have had. A tall logo grows upwards */
+#special .logos {
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  box-sizing: border-box;
+  height: 45px;
+  padding-bottom: 11px;
+}
+#special .logo + .logo {
+  margin-left: 50px !important;
+}
+#special .under {
+  line-height: 1.2;
+}
+#special .names + .under,
+#special .logos + .under {
+  line-height: 43px;
+}
+/* three rows end where the land begins to be bright: a little smaller, and closer */
+#special:has(> :nth-child(3)) {
+  font-size: 32px;
+}
+/* the smaller letters sit two pixels higher in the same line */
+#special:has(> :nth-child(3)) .names {
+  padding-top: 2px;
+}
+#special:has(> :nth-child(3)) .logos {
+  height: 47px;
+  padding-bottom: 13px;
+}
+#ui {
+  position: absolute;
+  inset: 0;
+}
+#ui > * {
+  position: absolute;
+}
+/* rolling numbers */
+.odo {
+  display: inline-flex;
+  line-height: 1.12;
+  padding-bottom: 0.1em;
+  margin-bottom: -0.1em;
+  white-space: pre;
+  -webkit-mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
+  mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
+}
+.odo .d {
+  display: block;
+  height: 1.12em;
+  overflow: hidden;
+  transition: width 0.4s;
+}
+.odo .d i {
+  display: block;
+  font-style: normal;
+  white-space: pre;
+  text-align: center;
+  width: 1em;
+  margin-left: calc(50% - 0.5em);
+  will-change: transform;
+}
+.row {
+  display: flex;
+  align-items: baseline;
+}
+.unit {
+  font-size: 0.3em;
+  margin-left: 0.35em;
+}
+.tri {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border: 0.25em solid transparent;
+  border-bottom: 0.42em solid currentColor;
+  border-top: 0;
+  margin-right: 0.36em;
+  transition: transform 0.25s;
+  vertical-align: 0.08em;
+}
+.tri[data-s='chg'] {
+  font-size: 1.1em;
+  margin-right: 0.28em;
+}
+.tri.dn {
+  transform: rotate(180deg);
+}
+.tri.zero {
+  visibility: hidden;
+}
+.cols {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 20px;
+  left: 72px;
+  right: 72px;
+  color: var(--ink2);
+}
+/* a holding without a price today says so, instead of 0,00 % */
+.none {
+  display: none;
+  font-size: 30px;
+  font-weight: 500;
+  margin-top: -2px;
+}
+.without .none {
+  display: block;
+}
+.without .pct {
+  display: none;
+}
+body.screen {
+  cursor: none;
+}
+body.screen.settings-open {
+  cursor: auto;
+}
+/* one combined moment: everything on the screen comes in calmly in sequence */
+.in {
+  opacity: 0;
+  animation: in 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 90ms + var(--wait, 0ms));
+}
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.still .in {
+  animation: none;
+  opacity: 1;
+}
+#stage.still {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .in {
+    animation: none;
+    opacity: 1;
+  }
+}
+/* controls */
+main {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 16px;
+}
+#ctl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+}
+.r {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+button {
+  font:
+    500 16px 'Albert Sans',
+    system-ui,
+    sans-serif;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #212427;
+  color: #ecebe7;
+  cursor: pointer;
+}
+button:hover {
+  background: #2d3135;
+}
+button:focus-visible {
+  outline: 3px solid #ff8a5c;
+  outline-offset: 2px;
+}
+button[aria-pressed='true'] {
+  background: #ecebe7;
+  color: #0e1012;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#txt {
+  padding: 12px 0 48px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px 40px;
+}
+#txt h1 {
+  grid-column: 1/-1;
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 600;
+  margin: 12px 0 0;
+}
+#t0 {
+  grid-column: 1/-1;
+  font-size: 18px;
+}
+#txt h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 4px 0 2px;
+}
+#txt p {
+  margin: 0;
+  color: #c8c7c2;
+  max-width: 64ch;
+}
+#txt .n {
+  grid-column: 1/-1;
+  color: #a3a49f;
+  font-size: 15px;
+}
+/* fill the window when true full screen is not possible */
+body.fill {
+  overflow: hidden;
+}
+body.fill main {
+  display: none;
+}
+body.fill #frame {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
+/* the slider for the day's result */
+#dr {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 380px;
+}
+#dr label {
+  font-weight: 500;
+}
+#res {
+  flex: 1 1 60px;
+  min-width: 60px;
+  height: 44px;
+  accent-color: #ecebe7;
+  cursor: pointer;
+}
+#res:focus-visible {
+  outline: 3px solid #ff8a5c;
+  outline-offset: 2px;
+}
+#res:disabled {
+  opacity: 0.4;
+}
+#resv {
+  white-space: nowrap;
+  min-width: 4em;
+  padding: 0;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sr {
+  align-items: center;
+  gap: 6px 12px;
+}
+.sr > span {
+  font-weight: 500;
+}

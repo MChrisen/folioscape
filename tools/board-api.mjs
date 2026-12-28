@@ -1,0 +1,224 @@
+// The part of the server that has to do with people: settings, the PIN, the portfolio file, search, and starting over.
+// server.mjs calls `handle` first for every /api/ request; true means it has been answered.
+//   GET    /api/settings       the settings, and whether there is a PIN and this device has entered it. The only thing that can be read without it
+//   PUT    /api/settings
+//   POST   /api/unlock {pin}   PUT /api/pin {pin | null}
+//   GET    /api/search?q=      GET /api/close?s=&d=
+//   POST   /api/fingerprint    account hashes in, keyed fingerprints out
+//   PUT    /api/guest {on: true | false}   guest mode for every screen. The state itself comes along with GET /api/portfolio and as the event `guest`
+//   PUT    /api/portfolio?was=   was: the `saved` of the portfolio the page started from, empty when there was none. 409 when it has been changed since
+//   DELETE /api/everything {confirm: true}
+// Guest mode opens no doors: a device that has not entered the PIN gets 401 for everything with an amount in it, whether the mode is on or off.
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { readJson, writeJson, replaceJson, tidy } from './storage.mjs';
+import { createAccess, pinFault } from './access.mjs';
+import { createLookup } from './lookup.mjs';
+import { createGuest } from './guest.mjs';
+import { clean, faults, resolve, ORIGINAL } from '../js/settings-schema.js';
+import { portfolioFault, hasTrades, version } from '../js/portfolio/validate.js';
+import { keyState, needsKeys, newSalt, fingerprint } from '../js/portfolio/fingerprint.js';
+import { pair } from '../js/currency.js';
+const refuse = (reason, status, more) => Object.assign(new Error(reason), { reason, status, more });
+export async function createBoard({
+  dir,
+  readBody,
+  json,
+  send,
+  now = Date.now,
+  changed = () => {},
+  shutOut = () => {},
+  onForget = () => {},
+}) {
+  const at = (n) => path.join(dir, n),
+    PORTFOLIO = at('portfolio.json'),
+    PREVIOUS = at('portfolio.previous.json'),
+    SETTINGS = at('settings.json'),
+    SETTINGS_OLD = at('settings.previous.json'),
+    SALT = at('salt');
+  await tidy(dir);
+  const access = await createAccess(dir),
+    lookup = createLookup();
+  let salt = (await fs.readFile(SALT, 'utf8').catch(() => '')).trim();
+  if (!/^[0-9a-f]{64}$/.test(salt)) {
+    salt = newSalt();
+    await fs.writeFile(SALT, salt + '\n', { mode: 0o600 });
+  }
+  /* one change at a time, so two devices saving at once cannot mix their files */
+  let queue = Promise.resolve();
+  const inTurn = (job) => {
+    const p = queue.then(job);
+    queue = p.catch(() => {});
+    return p;
+  };
+  const portfolio = () => readJson(PORTFOLIO, PREVIOUS);
+  /* from versions before this one: account hashes get their key, also in the copy of the previous portfolio, and the board keeps speaking Danish and counting in kroner */
+  for (const f of [PORTFOLIO, PREVIOUS]) {
+    const t = await readJson(f);
+    if (t?.version === 1 && Array.isArray(t.files) && needsKeys(t)) await writeJson(f, keyState(t, salt));
+  }
+  let settings = await readJson(SETTINGS, SETTINGS_OLD);
+  if (!settings && hasTrades(await portfolio())) {
+    settings = clean({ auto: ORIGINAL });
+    await writeJson(SETTINGS, settings);
+  }
+  settings = clean(settings);
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone,
+    guest = await createGuest({
+      file: at('guest.json'),
+      zone: () => resolve(settings, { timeZone: here }).timeZone,
+      now,
+      tell: (s) => send('guest', s),
+    });
+  const base = () => resolve(settings, {}).base;
+  /** The symbols whose prices are needed. live: the shares and today's exchange rates. all: also what has been sold, for the history, and the currencies the money in the files is in. currencyOf(symbol) knows what a share is priced in, when it has been fetched before */
+  async function symbols(state, valid, currencyOf) {
+    const s = (Array.isArray(state?.symbols) ? state.symbols : []).filter((x) => valid.test(x)),
+      shares = s.filter((x) => !x.endsWith('=X')).slice(0, 100),
+      sold = (Array.isArray(state?.sold) ? state.sold : [])
+        .filter((x) => valid.test(x) && !x.endsWith('=X'))
+        .slice(0, 200),
+      B = base(),
+      money = new Set(s.filter((x) => /^[A-Z]{6}=X$/.test(x)).flatMap((x) => [x.slice(0, 3), x.slice(3, 6)])),
+      amounts = new Set();
+    for (const x of shares) {
+      const c = await currencyOf(x);
+      if (c) money.add(c);
+    }
+    for (const f of state?.files || [])
+      for (const l of f.lines || []) {
+        if (l.currency) amounts.add(l.currency);
+        if (l.money) amounts.add(l.moneyCurrency || 'DKK');
+        if (l.amountCurrency) amounts.add(l.amountCurrency);
+      }
+    for (const m of state?.manual || []) {
+      money.add(m.currency);
+      if (m.feeCurrency) amounts.add(m.feeCurrency);
+    }
+    const pairs = (set) => [...set].map((c) => pair(c, B)).filter((p) => p && valid.test(p)),
+      live = [...new Set([...pairs(money), ...shares])];
+    return { live, all: [...new Set([...live, ...pairs(amounts), ...sold])] };
+  }
+  const sameOrigin = (q) => {
+    let from;
+    try {
+      from = new URL(q.headers.origin).host;
+    } catch {}
+    if (!from || from !== q.headers.host) throw refuse('origin', 403);
+  };
+  async function body(q) {
+    if (!/^application\/json\b/.test(q.headers['content-type'] || '')) throw refuse('origin', 403);
+    let b;
+    try {
+      b = JSON.parse(await readBody(q));
+    } catch (e) {
+      throw refuse('unreadable', e.code || 400);
+    }
+    if (!b || typeof b !== 'object') throw refuse('invalid', 400);
+    return b;
+  }
+  const shown = (q) => ({ settings, pin: access.on, open: access.allowed(q) });
+  const routes = {
+    'GET /api/settings': (q) => shown(q),
+    'PUT /api/settings': async (q) => {
+      const b = await body(q),
+        bad = faults(b);
+      if (bad.length) throw refuse('invalid', 400, { fields: bad });
+      await inTurn(async () => {
+        const next = clean(b);
+        await replaceJson(SETTINGS, SETTINGS_OLD, next);
+        settings = next;
+      });
+      send('portfolio', 1);
+      changed();
+      return { ok: true };
+    },
+    'POST /api/unlock': async (q, r) => {
+      const b = await body(q);
+      if (!access.on) return { ok: true };
+      if (access.wait()) throw refuse('wait', 429, { seconds: access.wait() });
+      if (!(await access.unlock(b.pin, r)))
+        throw refuse(access.wait() ? 'wait' : 'wrong', access.wait() ? 429 : 403, { seconds: access.wait() });
+      return { ok: true };
+    },
+    'PUT /api/pin': async (q, r) => {
+      const b = await body(q);
+      if (!('pin' in b) || pinFault(b.pin)) throw refuse('invalid', 400);
+      await access.set(b.pin, r);
+      send('portfolio', 1);
+      if (b.pin !== null) shutOut();
+      return { ok: true, pin: access.on };
+    },
+    'PUT /api/guest': async (q) => {
+      const { on } = await body(q);
+      if (typeof on !== 'boolean') throw refuse('invalid', 400);
+      return inTurn(() => guest.set(on));
+    },
+    'GET /api/search': async (q, r, u) => ({ results: await lookup.search(u.searchParams.get('q')) }),
+    'GET /api/close': async (q, r, u) => ({
+      close: await lookup.close(u.searchParams.get('s'), u.searchParams.get('d')),
+    }),
+    'POST /api/fingerprint': async (q) => {
+      const b = await body(q);
+      if (!Array.isArray(b.raw) || b.raw.length > 50000 || b.raw.some((x) => typeof x !== 'string' || x.length > 40))
+        throw refuse('invalid', 400);
+      return { keyed: Object.fromEntries(b.raw.map((x) => [x, fingerprint(salt, x)])) };
+    },
+    'PUT /api/portfolio': async (q, r, u) => {
+      const b = await body(q),
+        was = u.searchParams.get('was'),
+        bad = portfolioFault(b);
+      if (bad) throw refuse('invalid', 400, { part: bad });
+      await inTurn(async () => {
+        if (was !== null && was !== version(await portfolio())) throw refuse('changed', 409);
+        await replaceJson(PORTFOLIO, PREVIOUS, hasTrades(b) ? keyState(b, salt) : null);
+      });
+      send('portfolio', 1);
+      changed();
+      return { ok: true };
+    },
+    'DELETE /api/everything': async (q) => {
+      if ((await body(q)).confirm !== true) throw refuse('invalid', 400);
+      await inTurn(async () => {
+        for (const f of [
+          'portfolio.json',
+          'portfolio.previous.json',
+          'settings.json',
+          'settings.previous.json',
+          'day.json',
+          'access.json',
+          'salt',
+        ])
+          await fs.rm(at(f), { force: true });
+        await fs.rm(at('prices'), { recursive: true, force: true });
+        await fs.mkdir(at('prices'), { recursive: true, mode: 0o700 });
+        settings = clean({});
+        access.forget();
+        await guest.set(false);
+        salt = newSalt();
+        await fs.writeFile(SALT, salt + '\n', { mode: 0o600 });
+        await onForget();
+      });
+      send('portfolio', 1);
+      changed();
+      return { ok: true };
+    },
+  };
+  async function handle(q, r, u) {
+    const name = q.method + ' ' + u.pathname,
+      route = Object.hasOwn(routes, name) ? routes[name] : null;
+    try {
+      if (q.method !== 'GET' && route) sameOrigin(q);
+      if (!access.allowed(q) && name !== 'GET /api/settings' && name !== 'POST /api/unlock')
+        throw refuse('locked', 401);
+      if (!route) return false;
+      json(r, await route(q, r, u));
+      return true;
+    } catch (e) {
+      if (!e.reason) throw e;
+      json(r, { error: e.reason, ...e.more }, e.status);
+      return true;
+    }
+  }
+  return { handle, portfolio, symbols, base, access, guest: guest.state };
+}

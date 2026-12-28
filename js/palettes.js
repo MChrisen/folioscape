@@ -1,0 +1,78 @@
+// The colours on a quiet day around 0%. Plus days and minus days pull them further, see plus.js and minus.js.
+// sky: top, middle, horizon · glow: the glow on the horizon · g: strength of the glow · lit/dark: clouds · cov: cloud cover · land/far: foreground and distant ranges
+const T = (sky, glow, wsun, g, cov, lit, dark, star, land, far, x = {}) => ({
+  sky,
+  glow,
+  wsun,
+  g,
+  cov,
+  lit,
+  dark,
+  star,
+  land,
+  far,
+  ink: '#ffffff',
+  ...x,
+});
+export const FONT = 'Albert Sans';
+export const PALETTES = {
+  night: T(
+    ['#040c20', '#0a2447', '#24526f'],
+    '#98c6da',
+    [0.43, 0.2],
+    0.5,
+    0.3,
+    '#27496a',
+    '#071a33',
+    1,
+    '#030917',
+    '#143657',
+    { near: '#041022', mist: '#3f7391', rear: '#2c5c7b', deep: '#28546f', spark: 0.85 },
+  ),
+  morning: T(
+    ['#1a437a', '#b0708c', '#f8cbae'],
+    '#ffd091',
+    [0.43, 0.2],
+    0.62,
+    0.38,
+    '#ffc7a4',
+    '#7a6288',
+    0.12,
+    '#13264c',
+    '#6a6794',
+    { near: '#0f2348', mist: '#f0b49c', rear: '#b08794', deep: '#6d5b78', spark: 0.75 },
+  ),
+  day: T(
+    ['#0b3f7c', '#4891c4', '#e8e3dd'],
+    '#ffd39c',
+    [0.43, 0.2],
+    0.58,
+    0.42,
+    '#fff3dc',
+    '#9fbdd2',
+    0,
+    '#08294e',
+    '#4670a8',
+    { near: '#08274b', mist: '#d9dfe0', rear: '#7aadcb', deep: '#35648a', spark: 0.8 },
+  ),
+  evening: T(
+    ['#08183c', '#3b4d7e', '#c27c6c'],
+    '#ff8048',
+    [0.43, 0.2],
+    0.8,
+    0.32,
+    '#d58f80',
+    '#1c2f50',
+    0.35,
+    '#081329',
+    '#344c70',
+    { near: '#08152e', mist: '#b8736f', rear: '#566a8c', deep: '#445a7c', spark: 0.85 },
+  ),
+};
+/* the demo's four times of day: [the hour on the board's own day, 3 to 26, in Danish time · the clock on a Saturday]. The words come from demoClock in js/demo-clock.js */
+export const TIMES = {
+  night: [6.2, [23, 48]],
+  morning: [13.67, [8, 15]],
+  day: [18.33, [12, 40]],
+  evening: [23.5, [16, 10]],
+};

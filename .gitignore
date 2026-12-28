@@ -1,0 +1,11 @@
+# your own numbers must never enter the repository
+portfolio*.json
+day.json
+prices/
+*.csv
+*.xlsx
+.env*
+.DS_Store
+node_modules/
+logos/
+sector*.json
