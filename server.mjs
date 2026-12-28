@@ -18,6 +18,7 @@ import {
   spark,
   quote,
   earnings,
+  calendarEvents,
   collectSpark,
   collectQuote,
   merge,
@@ -36,7 +37,8 @@ import { nextDay, useMarket } from './js/time.js';
 import { marketOf } from './js/markets.js';
 import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs';
 import { createReported } from './tools/reported.mjs';
-import { readJson, writeJson, createDaySaver } from './tools/storage.mjs';
+import { createEarningsCache } from './tools/earnings.mjs';
+import { readJson, writeJson, writeAtomic, createDaySaver } from './tools/storage.mjs';
 import { isLocalHost as local } from './tools/access.mjs';
 import { pickLanUrls, wantsOpen, alreadyRunning, openBrowser } from './tools/launch.mjs';
 import { Market } from './js/portfolio/prices.js';
@@ -171,6 +173,7 @@ const board = await createBoard({
       round++;
       running.clear();
       await sector.forget();
+      await earningsCache.forget();
       await Promise.allSettled([...writing]);
       await fs.rm(PRICES, { recursive: true, force: true });
       await fs.mkdir(PRICES, { recursive: true, mode: 0o700 });
@@ -196,6 +199,8 @@ async function warm() {
       soon = setTimeout(warm, waitMs);
     } else tries = 0;
   }
+  const activeStockSyms = g.live.filter((s) => !/=X$|^\^/.test(s));
+  if (!shuttingDown && !TRIAL && activeStockSyms.length) await earningsCache.refresh(activeStockSyms);
   if (!shuttingDown) await warmLogo();
 }
 /* logos for the report days: fetched at leisure, one company at a time, and stored for months. See tools/logo.mjs */
@@ -231,6 +236,17 @@ let day = TRIAL ? null : await read(DAY_FILE),
   switchDay = '',
   dayClock = null;
 const daySaver = createDaySaver({ file: DAY_FILE, write: writeTracked, initial: day });
+const earningsCache = await createEarningsCache({
+  dir: DATA,
+  fetchCalendar: calendarEvents,
+  now: () => clock(),
+  write: (f, text) => {
+    const p = writeAtomic(f, text);
+    writing.add(p);
+    return p.finally(() => writing.delete(p));
+  },
+  pause: 500,
+});
 /* the quick prices have their own pause when Yahoo refuses them, and a symbol Yahoo does not know is only asked for once ahead of time */
 let quoteError = 0,
   quoteAgain = 0,
@@ -294,7 +310,12 @@ async function refreshDay() {
       if (hasPrices(sp, qu)) {
         failures = 0;
         const mixed = await withSplit(D, sp, qu, now);
-        day = mixed;
+        if (!TRIAL && qu) {
+          const fromQuote = {};
+          for (const [s, v] of Object.entries(qu)) if (v.earnings) fromQuote[s] = v.earnings;
+          await earningsCache.absorb(fromQuote, now);
+        }
+        day = { ...mixed, earnings: { ...earningsCache.all(), ...mixed.earnings } };
         await checkReports(t, D, now, syms);
         send('day', day);
         if (!TRIAL) await daySaver.save(day);
@@ -505,9 +526,18 @@ async function api(q, r, u) {
     });
   }
   if (u.pathname === '/api/day' && q.method === 'GET') {
-    const s = await symbols(await board.portfolio());
+    const s = await symbols(await board.portfolio()),
+      mergedEarnings = { ...earningsCache.all(), ...day?.earnings },
+      dayOut = day ? { ...day, earnings: mergedEarnings } : null;
     sector.ask(s);
-    return json(r, { clock: clock(), speed: TRIAL ? SPEED : 1, day, sector: sector.of(s) });
+    return json(r, {
+      clock: clock(),
+      speed: TRIAL ? SPEED : 1,
+      day: dayOut,
+      earnings: mergedEarnings,
+      earningsUpdatedAt: earningsCache.lastUpdated,
+      sector: sector.of(s),
+    });
   }
   if (u.pathname === '/api/prices' && q.method === 'GET')
     return json(

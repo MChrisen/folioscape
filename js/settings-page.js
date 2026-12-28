@@ -116,6 +116,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         x.files.map((f) => [f.broker, f.from, f.to, f.lines.length]),
         { ...x.corrections, found: 0 },
         x.earnings,
+        x.hidden || {},
         x.manual,
       ]);
     },
@@ -448,8 +449,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         .map((x, i) => {
           const d = D.get(x.isin),
             isOpen = opened.has(x.isin),
-            s = notOk.get(x.isin);
-          return `<div class="layer" style="--i:${i};--share:${(x.value / (R.value || 1)).toFixed(3)}"><div class="row${x.atBroker.length > 1 && m.length > 1 ? ' several' : ''}" role="row"><span class="name" role="rowheader"><button data-g="openRow" data-i="${e(x.isin)}" data-f="openRow${e(x.isin)}" aria-expanded="${isOpen}">${e(x.name)}</button>${d ? `<small class="new">${d.kind === 'new' ? t('row.new') : d.kind === 'quantity' ? t('row.before', { count: pcs(d.from) }) : t('row.cost')}</small>` : ''}${s ? `<small><button class="text" data-g="look" data-i="${e(s.id)}">${s.kind === 'split' ? t('row.split') : s.kind === 'price' ? t(x.delisted ? 'row.delisted' : 'row.noPrice') : t('row.look')}</button></small>` : ''}</span>${quantity(
+            s = notOk.get(x.isin),
+            isHidden = !!draft.hidden?.[x.isin];
+          return `<div class="layer${isHidden ? ' is-hidden' : ''}" style="--i:${i};--share:${(x.value / (R.value || 1)).toFixed(3)}"><div class="row${x.atBroker.length > 1 && m.length > 1 ? ' several' : ''}" role="row"><span class="name" role="rowheader"><button data-g="openRow" data-i="${e(x.isin)}" data-f="openRow${e(x.isin)}" aria-expanded="${isOpen}">${e(x.name)}</button>${isHidden ? `<small class="muted hidden-tag">${t('row.hidden')}</small>` : ''}${d ? `<small class="new">${d.kind === 'new' ? t('row.new') : d.kind === 'quantity' ? t('row.before', { count: pcs(d.from) }) : t('row.cost')}</small>` : ''}${s ? `<small><button class="text" data-g="look" data-i="${e(s.id)}">${s.kind === 'split' ? t('row.split') : s.kind === 'price' ? t(x.delisted ? 'row.delisted' : 'row.noPrice') : t('row.look')}</button></small>` : ''}</span>${quantity(
             x,
           )
             .map(
@@ -468,8 +470,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         (n) =>
           n.isin === x.isin || (x.wasCalled.length && R.switches.some((s) => s.from === n.isin && s.to === x.isin)),
       )
-      .filter((n, i, l) => l.findIndex((m) => m.date === n.date && m.text === n.text) === i);
-    return `<div class="more"><dl>${[[t('detail.cost'), money(x.cost)], [t('detail.average'), money(x.cost / x.quantity, { digits: x.cost / x.quantity < 10 ? 2 : 0 })], [t('detail.price'), x.price ? price(x.price, x.currency) : t('none')], [t(x.undated ? 'detail.counted' : 'detail.first'), x.first ? short(x.first) : ''], ...(Math.abs(x.realised) >= 1 ? [[t(x.realised < 0 ? 'detail.soldLoss' : 'detail.sold'), moneySigned(x.realised)]] : []), ...(x.dividend >= 1 ? [[t('detail.dividend'), money(x.dividend)]] : []), ...(accounts ? x.atBroker.map((v) => [accountName(v.m), pcs(v.quantity)]) : [])].map(([a, b]) => `<div><dt>${e(a)}</dt><dd>${e(b)}</dd></div>`).join('')}</dl>${n.length ? `<ul>${n.map((n) => `<li><time>${short(n.date)}</time> ${e(n.text)}</li>`).join('')}</ul>` : ''}<p><button class="text" data-g="newTrade" data-i="${e(x.isin)}">${t('trade.addTo', { name: e(x.name) })}</button></p></div>`;
+      .filter((n, i, l) => l.findIndex((m) => m.date === n.date && m.text === n.text) === i),
+      isHidden = !!draft.hidden?.[x.isin];
+    return `<div class="more"><dl>${[[t('detail.cost'), money(x.cost)], [t('detail.average'), money(x.cost / x.quantity, { digits: x.cost / x.quantity < 10 ? 2 : 0 })], [t('detail.price'), x.price ? price(x.price, x.currency) : t('none')], [t(x.undated ? 'detail.counted' : 'detail.first'), x.first ? short(x.first) : ''], ...(Math.abs(x.realised) >= 1 ? [[t(x.realised < 0 ? 'detail.soldLoss' : 'detail.sold'), moneySigned(x.realised)]] : []), ...(x.dividend >= 1 ? [[t('detail.dividend'), money(x.dividend)]] : []), ...(accounts ? x.atBroker.map((v) => [accountName(v.m), pcs(v.quantity)]) : [])].map(([a, b]) => `<div><dt>${e(a)}</dt><dd>${e(b)}</dd></div>`).join('')}</dl>${n.length ? `<ul>${n.map((n) => `<li><time>${short(n.date)}</time> ${e(n.text)}</li>`).join('')}</ul>` : ''}<p class="more-actions"><button class="text" data-g="newTrade" data-i="${e(x.isin)}">${t('trade.addTo', { name: e(x.name) })}</button><button class="text" data-g="toggleHidden" data-i="${e(x.isin)}" data-f="hide${e(x.isin)}" aria-pressed="${isHidden}">${t(isHidden ? 'detail.showOnBoard' : 'detail.hideOnBoard')}</button></p></div>`;
   };
 
   function field(s) {
@@ -524,13 +527,13 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
    ${others.size || notes.length ? `<details data-d="rest"${opened.has('rest') ? ' open' : ''}><summary>${t('files.rest')}</summary><ul class="rest">${notes.map((n) => `<li><time>${short(n.date)}</time><span>${e(n.text)}</span></li>`).join('')}${[...others.values()].map((a) => `<li><time>${t('rows', { n: a.quantity })}</time><span>${e(reasonText(a.reason))}.</span></li>`).join('')}</ul></details>` : ''}</div></section>
   ${corrected()}${
     R.now.length
-      ? `<section aria-labelledby="i-earnings"><h2 id="i-earnings">${t('earnings')}</h2><ul class="earnings">${R.now
+      ? `<section aria-labelledby="i-earnings"><h2 id="i-earnings">${t('earnings')}</h2><div><p class="prose muted">${t('earnings.auto')}</p><ul class="earnings">${R.now
           .map((x) => {
             const v = draft.earnings[x.isin] || '',
               id = 'r' + x.isin.replace(/\W/g, '');
             return `<li><label for="${id}">${e(x.name)}</label><input type="date" id="${id}" data-f="${id}" data-earnings="${e(x.isin)}" value="${e(v)}">${v ? `<button class="text" data-g="earningsAway" data-i="${e(x.isin)}" aria-label="${e(t('earnings.remove', { name: x.name }))}">${t('remove')}</button>` : ''}${v && v < today() ? `<span class="muted">${t('earnings.past')}</span>` : ''}${suggestion(x, v)}</li>`;
           })
-          .join('')}</ul></section>`
+          .join('')}</ul></div></section>`
       : ''
   }
   ${sold.length ? `<section aria-labelledby="i-sold"><h2 id="i-sold">${t('sold')}</h2><details data-d="sold"${opened.has('sold') ? ' open' : ''}><summary>${t('sold.sum', { n: sold.length, money: moneySigned(sold.reduce((s, x) => s + x.realised, 0)) })}</summary><ul class="sold">${sold.map((x) => `<li><b>${e(x.name)}</b><span>${t('fromTo', { from: short(x.first), to: short(x.last) })}</span><span class="number">${moneySigned(x.realised)}</span></li>`).join('')}</ul></details></section>` : ''}${prefs(R.roughly)}`;
@@ -655,7 +658,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
                 ? 'save.restored'
                 : snapshot({ ...saved, earnings: {} }) === snapshot({ ...draft, earnings: {} })
                   ? 'save.earnings'
-                  : 'save.same',
+                  : snapshot({ ...saved, hidden: {} }) === snapshot({ ...draft, hidden: {} })
+                    ? 'save.hidden'
+                    : 'save.same',
             )
           : changes(D);
     line.innerHTML = `<p${['error', 'others'].includes(saving) ? ' role="alert"' : ''}>${e(large(s))}</p><span><button data-g="${saving === 'close' ? 'discard' : 'undo'}">${t(saving === 'close' ? 'save.discard' : 'undo')}</button><button class="primary" data-g="save"${saving === 'saving' ? ' disabled' : ''}>${t(saving === 'saving' ? 'saving' : saving === 'error' ? 'tryAgain' : 'save')}</button></span>`;
@@ -940,6 +945,12 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     openRow: (i) => {
       opened.has(i) ? opened.delete(i) : opened.add(i);
       show();
+    },
+    toggleHidden: (i) => {
+      if (!draft.hidden) draft.hidden = {};
+      if (draft.hidden[i]) delete draft.hidden[i];
+      else draft.hidden[i] = true;
+      corrections();
     },
     ok: (i) => {
       draft.corrections.seen[i] = true;
@@ -1255,7 +1266,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         fetch('api/day', { cache: 'no-store' })
           .then((r) => r.json())
           .then((o) => {
-            yahoo = o.day?.earnings || {};
+            yahoo = { ...o.earnings, ...o.day?.earnings };
             if (
               phase === 'ready' &&
               Object.keys(yahoo).length &&

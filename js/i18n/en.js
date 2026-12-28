@@ -93,6 +93,7 @@ export default {
   'row.delisted': 'delisted',
   'row.noPrice': 'no price',
   'row.look': 'check this one',
+  'row.hidden': 'Hidden',
   'detail.cost': 'Cost',
   'detail.average': 'Average per share',
   'detail.price': 'Price',
@@ -101,6 +102,8 @@ export default {
   'detail.sold': 'Gain on shares sold',
   'detail.soldLoss': 'Loss on shares sold',
   'detail.dividend': 'Dividends',
+  'detail.hideOnBoard': 'Hide on board',
+  'detail.showOnBoard': 'Show on board',
   /* trades typed in */
   mine: 'Your own trades',
   'mine.none':
@@ -228,6 +231,8 @@ export default {
   'word.ignore': 'not a trade',
   /* earnings, sold, corrected */
   earnings: 'Earnings dates',
+  'earnings.auto':
+    'Earnings dates are fetched automatically from Yahoo and updated daily. Only enter a date here to override or fill in a missing or estimated date.',
   'earnings.use': 'Use {date}',
   'earnings.estimate': 'Yahoo’s estimate',
   'earnings.yahoo': '{date} according to Yahoo, used by itself',
@@ -258,6 +263,7 @@ export default {
   'save.check': 'Do the numbers match your broker?',
   'save.checkOwn': 'Does it look right?',
   'save.earnings': 'The earnings dates have changed.',
+  'save.hidden': 'Board visibility has changed.',
   'save.same': 'The number of shares is the same as before.',
   'save.restored': 'The backup has been read.',
   'save.offline': 'There is no connection to the board, so it is not saved yet.',

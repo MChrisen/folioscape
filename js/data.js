@@ -72,11 +72,11 @@ const WEEK_DATES = ((u) =>
 export const EXAMPLE = IS_EXAMPLE; /* the board says it out loud when the numbers are not your own */
 /** some of the prices have not been fetched yet. The server says so when they come, and until then those stocks count at the price they were bought at */
 export const WAITING = IS_WAITING;
-/* the large positions each get their own column and their own layer, oldest at the bottom. The tiny ones count in the total and share one layer with the sold ones */
-const MIN_SHARE = 0.005,
-  BIG = RES.now
-    .filter((x, i) => i < 8 && (x.value >= MIN_SHARE * RES.value || i === 0))
-    .sort((a, b) => (a.first < b.first ? -1 : 1)),
+/* up to eight non-hidden positions each get their own column and layer, oldest at the bottom. Hidden positions and any overflow still count in the total and share the rest layer with sold stocks */
+const isHidden = (x) => !!STATE.hidden?.[x.isin],
+  VISIBLE = RES.now.filter((x) => !isHidden(x)),
+  BIG = VISIBLE.filter((_, i) => i < 8).sort((a, b) => (a.first < b.first ? -1 : 1)),
+  OVERFLOW = VISIBLE.filter((x) => !BIG.includes(x)),
   SMALL = RES.now.filter((x) => !BIG.includes(x));
 const IDS = new Map(
   identities(RES.now).map((t, i) => [RES.now[i], t]),
@@ -100,19 +100,18 @@ export const HOLD = BIG.map((x, i) => ({
   sym: x.sym,
   spread: market.series(x.sym)?.spread || 3,
 })); /* spread: how much the stock usually swings in a day, in percent (the standard deviation over the last 60 days) */
-export const SMALL_REST = SMALL.length
-  ? { n: SMALL.length > 1 ? tx('board.rest') : SMALL[0].name, value: SMALL.reduce((s, x) => s + x.value, 0) }
-  : null; /* the tiny ones get one shared line */
-/* more than eight stocks: the rest share a ninth column. kr and pct are in kroner and follow the day */
-export const OTHERS =
-  SMALL.length && RES.now.length > 8
-    ? {
-        label: SMALL.length > 1 ? tx('board.restCount', { n: SMALL.length }) : NAMES[RES.now.indexOf(SMALL[0])],
-        value: SMALL_REST.value,
-        share: SMALL_REST.value / (RES.value || 1) /* of the portfolio right now */,
-        pct: 0,
-      }
-    : null;
+export const SMALL_REST = OVERFLOW.length
+  ? { n: OVERFLOW.length > 1 ? tx('board.rest') : OVERFLOW[0].name, value: OVERFLOW.reduce((s, x) => s + x.value, 0) }
+  : null; /* non-hidden overflow stocks share one line */
+/* more than eight visible stocks: the rest share a ninth column. kr and pct are in base currency and follow the day */
+export const OTHERS = OVERFLOW.length
+  ? {
+      label: OVERFLOW.length > 1 ? tx('board.restCount', { n: OVERFLOW.length }) : NAMES[RES.now.indexOf(OVERFLOW[0])],
+      value: SMALL_REST.value,
+      share: SMALL_REST.value / (RES.value || 1) /* of the portfolio right now */,
+      pct: 0,
+    }
+  : null;
 export const OLD = TIMELINE.earlier.length > 0; /* has anything been sold off completely? */
 export const NH = HOLD.length,
   WEEKS = TIMELINE.weeks.length;
@@ -171,7 +170,7 @@ const TODAY = tradeDate(Date.now()),
 export const FIVE_DAYS = [5, 4, 3, 2, 1].map((k) => {
   let a = 0,
     b = 0;
-  for (const h of HOLD) {
+  for (const h of RES.now) {
     const d = closed(h.sym),
       n = d.length;
     if (n <= k) continue;
@@ -193,7 +192,7 @@ export const earningsOn = (day, yahoo = {}, kind = '') =>
 /** How the week has gone, seen from a trading date: {kind, pct, amount} or null, see week.js */
 export const weekUntil = (today) => weekResult(RES, market, today);
 /** the day of the latest prices the page was loaded with */
-export const PRICE_DAY = market.date(HOLD.map((h) => h.sym).filter(Boolean));
+export const PRICE_DAY = market.date(RES.now.map((h) => h.sym).filter(Boolean));
 /* record: the portfolio has passed its highest point ever, and that point is at least four weeks old, so a good month does not give ten records.
    It is calculated on an index where buys and sales do not count: week by week from the first buy and day by day for the last half year. 1 is the last close */
 /* the real history, worked out from the trades and the prices of each day: js/memory.js. The rough index is for as long as there are no daily prices */
@@ -282,7 +281,7 @@ const vol = (i) => {
 const CS = [0];
 for (let i = 1; i < N; i++) CS.push(CS[i - 1] + vol(i));
 const BETA = HOLD.map((h) => Math.max(0.4, h.spread / 4)),
-  bs = BETA.reduce((s, b, i) => s + b * SHARE[i], 0),
+  bs = BETA.reduce((s, b, i) => s + b * SHARE[i], 0) || 1,
   B = BETA.map((b) => b / bs);
 const base = HOLD.map((h, i) => {
   const r = rng(900 + i * 37),
@@ -435,7 +434,7 @@ export function setRealDay(snap, h) {
       if (i >= 0) {
         day.path[i].fill(0);
         HOLD[i].without = none || !x.sym;
-      } else {
+      } else if (!isHidden(x)) {
         oB += x.value;
         oN += x.value;
       }
@@ -450,8 +449,10 @@ export function setRealDay(snap, h) {
         x,
         Array.from(K, (q) => (q / s.close - 1) * 100),
       );
-      oB += b;
-      oN += x.quantity * K[k] * V[k];
+      if (!isHidden(x)) {
+        oB += b;
+        oN += x.quantity * K[k] * V[k];
+      }
     }
     local += x.quantity * (s.price - s.close) * v.close;
     bottom += b;

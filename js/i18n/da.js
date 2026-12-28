@@ -96,6 +96,7 @@ export default {
   'row.delisted': 'afnoteret',
   'row.noPrice': 'ingen kurs',
   'row.look': 'se på den her',
+  'row.hidden': 'Skjult',
   'detail.cost': 'Købspris',
   'detail.average': 'I snit pr. aktie',
   'detail.price': 'Kurs',
@@ -104,6 +105,8 @@ export default {
   'detail.sold': 'Gevinst på solgte',
   'detail.soldLoss': 'Tab på solgte',
   'detail.dividend': 'Udbytte',
+  'detail.hideOnBoard': 'Skjul på tavlen',
+  'detail.showOnBoard': 'Vis på tavlen',
   /* trades typed in */
   mine: 'Egne handler',
   'mine.none':
@@ -232,6 +235,8 @@ export default {
   'word.ignore': 'ikke en handel',
   /* earnings, sold, corrected */
   earnings: 'Regnskabsdage',
+  'earnings.auto':
+    'Regnskabsdatoer hentes automatisk fra Yahoo og opdateres dagligt. Skriv kun en dato her, hvis du vil overstyre eller udfylde en manglende eller skønnet dato.',
   'earnings.use': 'Brug {date}',
   'earnings.estimate': 'Yahoos skøn',
   'earnings.yahoo': '{date} ifølge Yahoo, bruges af sig selv',
@@ -262,6 +267,7 @@ export default {
   'save.check': 'Passer tallene med din mægler?',
   'save.checkOwn': 'Ser det rigtigt ud?',
   'save.earnings': 'Regnskabsdagene er ændret.',
+  'save.hidden': 'Visningen på tavlen er ændret.',
   'save.same': 'Antallene er de samme som før.',
   'save.restored': 'Sikkerhedskopien er læst ind.',
   'save.offline': 'Der er ingen forbindelse til tavlen, så det er ikke gemt endnu.',

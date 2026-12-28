@@ -145,6 +145,9 @@ async function withKey(url) {
 export const quote = (syms) => withKey(`v7/finance/quote?symbols=${syms.map(encodeURIComponent).join(',')}`);
 /** the latest quarters of one company, with the results that are out, see reported.mjs */
 export const earnings = (sym) => withKey(`v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=earnings`);
+/** upcoming earnings dates for one company, used as a slow daily fallback when quote() omits them */
+export const calendarEvents = (sym) =>
+  withKey(`v10/finance/quoteSummary/${encodeURIComponent(sym)}?modules=calendarEvents`);
 /* ---- from Yahoo's response to one trading day ----
    close: latest close BEFORE the day, the one "today" is measured from · p: [[slot, price], …], slot 0 is the start of the day and then one per 5 minutes · price, time: the latest */
 const roundPrice = (m, x) => (x == null ? null : round(x * normal(m)[1]));
@@ -271,6 +274,34 @@ export function collectQuote(answer, day, now = Date.now()) {
     };
   }
   return out;
+}
+/** Parses Yahoo quoteSummary calendarEvents into {date, before, when, estimate}, or null when no upcoming date is present */
+export function collectCalendar(answer, sym = '', now = Date.now()) {
+  const earn = answer?.quoteSummary?.result?.[0]?.calendarEvents?.earnings;
+  if (!earn || !Array.isArray(earn.earningsDate)) return null;
+  const raw = earn.earningsDate
+    .map((x) => (typeof x === 'number' ? x : x?.raw))
+    .filter((x) => Number.isFinite(x) && x > 0)
+    .map((x) => x * 1000)
+    .sort((a, b) => a - b);
+  if (!raw.length) return null;
+  const today = tradeDate(now),
+    day = tradingDay(today) ? today : nextDay(today),
+    prev = previousDay(day),
+    cutoff = times(prev).start;
+  const entries = raw.map((ms) => {
+    const hasTime = ms % 864e5 !== 0;
+    return { ms, hasTime, date: hasTime ? tradeDate(ms) : new Date(ms).toISOString().slice(0, 10) };
+  });
+  const upcoming = entries.filter((x) => (x.hasTime ? x.ms >= cutoff : x.date >= prev));
+  if (!upcoming.length) return null;
+  const first = upcoming[0],
+    estimate = Boolean(earn.isEarningsDateEstimate || raw.length > 1);
+  return {
+    ...earningsDay(first.date, first.hasTime ? first.ms < times(first.date).open : false),
+    when: first.hasTime ? when(sym, first.ms) : null,
+    estimate,
+  };
 }
 /** A stock split can look like a fall of 67% until Yahoo has corrected yesterday's price. Only a split that Yahoo itself has on the list makes the stock stand still in the meantime:
     a real fall of 50 % looks exactly the same. splits: [[date, ratio], …] from the price history · day: the trading day */

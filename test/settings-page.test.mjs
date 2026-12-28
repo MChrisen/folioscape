@@ -45,7 +45,12 @@ const doc = page({
     missing: [],
     old: oldPrices,
   }),
-  'GET day': { day: null, clock: Date.now() },
+  'GET day': {
+    day: null,
+    earnings: { ZZZ: { date: '2029-05-15', before: false, when: 'after', estimate: false } },
+    earningsUpdatedAt: Date.now(),
+    clock: Date.now(),
+  },
   'GET health': () => healthAnswer,
   'POST reload': () => {
     reloadCount++;
@@ -196,6 +201,27 @@ test('price errors render in both the desktop sidebar and mobile status line', a
   assert.match(head, /<span class="mobileOnly price-error" role="alert">New prices cannot be fetched right now<\/span>/);
   assert.match(head, /<p class="price-error" role="alert">New prices cannot be fetched right now<\/p>/);
   oldPrices = [];
+});
+test('stock details can hide/show a stock on the board, and earnings shows cold-start auto-fetched dates', () => {
+  const layers = () => root.querySelector('.layers').innerHTML;
+  const ground = () => root.querySelector('.ground').innerHTML;
+  assert.match(ground(), /Earnings dates are fetched automatically from Yahoo and updated daily/);
+  assert.match(ground(), /May 15 according to Yahoo/);
+
+  press('openRow', 'SYM:ZZZ');
+  assert.match(layers(), /data-g="toggleHidden"[^>]*>Hide on board<\/button>/);
+  assert.doesNotMatch(layers(), /hidden-tag/);
+
+  press('toggleHidden', 'SYM:ZZZ');
+  assert.equal(P._.draft.hidden['SYM:ZZZ'], true);
+  assert.match(layers(), /<small class="muted hidden-tag">Hidden<\/small>/);
+  assert.match(layers(), /data-g="toggleHidden"[^>]*>Show on board<\/button>/);
+  assert.match(line(), /Board visibility has changed\./);
+
+  press('toggleHidden', 'SYM:ZZZ');
+  assert.equal('SYM:ZZZ' in P._.draft.hidden, false, 'key is deleted cleanly when unhidden');
+  assert.doesNotMatch(layers(), /hidden-tag/);
+  assert.equal(root.querySelector('.line').hidden, true);
 });
 test('PIN inputs allow alphanumeric characters and offer a show/hide toggle', async () => {
   let dialogEl = null;

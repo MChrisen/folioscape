@@ -328,6 +328,16 @@
 .settings .name small .text {
   font-size: 17px;
 }
+.settings .name .hidden-tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.settings .layer.is-hidden .row > :not(.name) {
+  opacity: 0.72;
+}
 .settings .quantity {
   font-size: 26px;
   font-weight: 300;
@@ -368,6 +378,13 @@
 .settings .more time {
   font-weight: 500;
   margin-right: 6px;
+}
+.settings .more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  margin-top: 8px;
 }
 /* the ground */
 .settings .ground {
@@ -573,6 +590,9 @@
 }
 .settings .prose + .buttons {
   margin-top: 18px;
+}
+.settings .prose + .earnings {
+  margin-top: 10px;
 }
 .settings .notice {
   margin-top: 14px;
