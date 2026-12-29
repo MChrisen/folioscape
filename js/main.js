@@ -70,7 +70,7 @@ import { clusters } from './cumulus.js';
 import * as special from './special.js';
 import * as world from './world.js';
 import * as sequence from './sequence.js';
-import { THEMES, OWN, bindPlate, withGeneral, ensureCompiled } from './themes/index.js';
+import { THEMES, OWN, matchesTheme, bindPlate, withGeneral, ensureCompiled } from './themes/index.js';
 import * as general from './themes/general.js';
 import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
@@ -419,7 +419,7 @@ function press() {
 /* themes and guests. THEME_ON: strength of the theme 0-1, VISITOR_ON: of the guest. A new theme waits until the old one has faded away. There can be several guests at a time */
 const THEME_ON = THEMES.map(() => 0),
   VISITOR_ON = THEMES.map(() => 0),
-  themeNr = (t) => THEMES.findIndex((q) => q.ticker === t);
+  themeNr = (t) => THEMES.findIndex((q) => matchesTheme(q, t));
 /* what a stock without its own theme does: the server knows, a small table helps when there is no server. Its two slots are shared out here */
 const kindOf = (t) =>
     DEMO(t) ||
@@ -428,7 +428,7 @@ const kindOf = (t) =>
     'neutral',
   shareSlots = () =>
     general.assign(
-      [todays.theme, ...todays.shown].filter((t) => t && !OWN.some((q) => q.ticker === t)),
+      [todays.theme, ...todays.shown].filter((t) => t && !OWN.some((q) => matchesTheme(q, t))),
       kindOf,
       (n) => {
         const i = THEMES.indexOf(general.SLOTS[n]);
@@ -449,7 +449,7 @@ const nightChoice = (l) =>
   LIVE
     ? l
     : l.map((a) => {
-        const q = THEMES.find((t) => t.ticker === a.t);
+        const q = THEMES.find((t) => matchesTheme(t, a.t));
         return !q || !chosen().includes('visit-' + q.id)
           ? a
           : !night()
@@ -462,7 +462,22 @@ function find() {
     return;
   }
   stocks = nightChoice(stocksNow(hour(), night()));
-  if (!LIVE) stocks.push(...demoStocks(chosen(), st.result, night()));
+  if (!LIVE) {
+    stocks.push(...demoStocks(chosen(), st.result, night()));
+    for (const q of THEMES) {
+      if (q.general || stocks.some((a) => matchesTheme(q, a.t))) continue;
+      if (chosen().includes('visit-' + q.id))
+        stocks.push({
+          t: q.ticker,
+          n: q.name,
+          pct: VISIT_RESULTS['visit-' + q.id] || 6.0,
+          good: true,
+          yesterday: night(),
+        });
+      else if (chosen().includes('after-' + q.id))
+        stocks.push({ t: q.ticker, n: q.name, pct: st.result, good: false, yesterday: false });
+    }
+  }
   todays = who({
     before: snap ? null : todays,
     stocks,
@@ -507,7 +522,8 @@ function themeStep(dt) {
 }
 let findT = -9;
 const soften = (x) => smooth(0, 1, x),
-  pctOf = (t) => stocks.find((a) => a.t === t)?.pct ?? 0;
+  pctOf = (t) => stocks.find((a) => a.t === t)?.pct ?? 0,
+  pctOfTheme = (q) => stocks.find((a) => matchesTheme(q, a.t))?.pct ?? 0;
 /* everything the drawing needs */
 const ctx = () => ({
   st,
@@ -641,7 +657,7 @@ function uniforms(dt) {
         T,
         dt,
         d: pctNow,
-        pct: pctOf(q.ticker),
+        pct: pctOfTheme(q),
         t: st.time,
         E,
         to: todays.visitors.length > 1,
@@ -770,9 +786,18 @@ const groundY = (x) => 1080 * (1 - HOR - coast(clamp(x / 1920))),
   };
 /* special days. st.special is the demo's choice: on the real screen record, earnings and month come from data and calendar */
 /* guest days in the demo: the stock is lifted on its own */
-const VISIT_RESULTS = { 'visit-spacex': 6.4, 'visit-tesla': 5.8, 'visit-palantir': 6.1, 'visit-anthropic': 7.2 };
+const VISIT_RESULTS = {
+  'visit-spacex': 6.4,
+  'visit-tesla': 5.8,
+  'visit-palantir': 6.1,
+  'visit-anthropic': 7.2,
+  'visit-apple': 5.6,
+  'visit-nvidia': 6.8,
+  'visit-google': 5.9,
+  'visit-amazon': 6.2,
+};
 const FORM = { rainbow: 'turned', fog: 'quiet' },
-  room = (id) => HOLD.findIndex((h) => h.t === THEMES.find((t) => t.id === id)?.ticker);
+  room = (id) => HOLD.findIndex((h) => matchesTheme(THEMES.find((t) => t.id === id), h.t));
 /* the curve of the day: the real one when the board is live, otherwise a simulated one. If the server's numbers are from an earlier day, everything stands still at the latest prices */
 const setCurve = () => {
   if (LIVE && current.trade) {
@@ -854,7 +879,11 @@ function quietRow() {
 function nextDate(d) {
   return new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
 }
-const nameOf = (t) => OWNED.find((e) => e.t === t)?.n || stocks.find((a) => a.t === t)?.n || t;
+const nameOf = (t) =>
+  OWNED.find((e) => e.t === t)?.n ||
+  stocks.find((a) => a.t === t)?.n ||
+  OWN.find((q) => matchesTheme(q, t))?.name ||
+  t;
 /* the hour the exchange closes, on the board's day */
 const closing = () => (LIVE && current.trade ? 3 + (current.t.close - current.t.start) / 36e5 : 22);
 /* how far today's reports are, and what the price has done since the close */
@@ -1215,7 +1244,7 @@ function extra(we, k, dt) {
       const a = soften(THEME_ON[i]),
         g = soften(VISITOR_ON[i]);
       if (a + g > 0.004)
-        q.draw?.({ ...s, a, g, pct: pctOf(q.ticker), dt, K, V: man.V, thing: world.thing, act, atOnce: snap });
+        q.draw?.({ ...s, a, g, pct: pctOfTheme(q), dt, K, V: man.V, thing: world.thing, act, atOnce: snap });
     });
   }
   world.end(); /* if an act begins or ends abruptly, he cross-fades instead of jumping */
@@ -1586,7 +1615,9 @@ for (const [k, years] of [
 }
 /* Earnings and good days: only for the stocks you own. You can switch several on at once and see how they share the day.
    The result of the guest day: the stock weighs what it takes up, and the rest have an ordinary day */
-const MINE = THEMES.filter((q) => OWNED.some((e) => e.t === q.ticker));
+const MINE = EXAMPLE
+  ? THEMES.filter((q) => !q.general)
+  : THEMES.filter((q) => OWNED.some((e) => matchesTheme(q, e.t)));
 const resultOf = (l) => {
   let d = 0,
     w = 0;
@@ -1611,7 +1642,9 @@ const toggle = (k) => {
 for (const q of MINE)
   for (const [id, s, name] of [
     ['bR', q.id, q.name],
-    ...(room(q.id) >= 0 ? [['bG', 'visit-' + q.id, q.name + ' ' + P1(VISIT_RESULTS['visit-' + q.id])]] : []),
+    ...(VISIT_RESULTS['visit-' + q.id] && (EXAMPLE || room(q.id) >= 0)
+      ? [['bG', 'visit-' + q.id, q.name + ' ' + P1(VISIT_RESULTS['visit-' + q.id])]]
+      : []),
   ]) {
     const b = document.createElement('button');
     b.dataset.v = s;

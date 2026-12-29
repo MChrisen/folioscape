@@ -3,16 +3,31 @@
 // Slots: one per own theme that the portfolio actually holds, followed by two for the general theme (general.js), which serves every other stock.
 // Nothing else is compiled, so a portfolio without the four pays neither shader size nor compile time for them.
 import { gl } from '../gl.js';
-import { OWNED } from '../data.js';
+import { OWNED, EXAMPLE } from '../data.js';
 import spacex from './spacex.js';
 import tesla from './tesla.js';
 import palantir from './palantir.js';
 import anthropic from './anthropic.js';
+import apple from './apple.js';
+import nvidia from './nvidia.js';
+import google from './google.js';
+import amazon from './amazon.js';
 import * as general from './general.js';
-export const OWN = [spacex, tesla, palantir, anthropic];
-const mine = OWN.filter((q) => OWNED.some((e) => e.t === q.ticker));
+export const OWN = [spacex, tesla, palantir, anthropic, apple, nvidia, google, amazon];
+export const matchesTheme = (q, ticker) => !!q && (q.ticker === ticker || !!q.tickers?.includes(ticker));
+const specialParam = new URLSearchParams(globalThis.location?.search || '').get('special') || '';
+const askedIds = new Set(
+  specialParam
+    .split(',')
+    .map((s) => s.replace(/^(?:visit-|after-)/, ''))
+    .filter(Boolean),
+);
+const isDemo = typeof document !== 'undefined' && document.documentElement.dataset.server === undefined;
+const mine = OWN.filter(
+  (q) => OWNED.some((e) => matchesTheme(q, e.t)) || askedIds.has(q.id) || (isDemo && EXAMPLE),
+);
 /* the general slots are left out while every stock has a world of its own. withGeneral() adds them later, for the demo buttons */
-const asked = /(^|,)(after-|visit-)?sector-/.test(new URLSearchParams(globalThis.location?.search || '').get('special') || '');
+const asked = /(^|,)(after-|visit-)?sector-/.test(specialParam);
 export const THEMES = [...mine];
 let first = -1;
 export function withGeneral() {
@@ -21,7 +36,7 @@ export function withGeneral() {
   THEMES.push(...general.SLOTS);
   return true;
 }
-if (asked || OWNED.some((e) => !mine.some((q) => q.ticker === e.t))) withGeneral();
+if (asked || OWNED.some((e) => !mine.some((q) => matchesTheme(q, e.t)))) withGeneral();
 export const find = (id) => THEMES.findIndex((t) => t.id === id);
 const Large = (s) => s[0].toUpperCase() + s.slice(1);
 /* shader parts: the theme's glsl.<hook> must contain the function <id><Hook>(…,float a,float g). a: the theme's strength, g: the guest's strength */
@@ -53,8 +68,7 @@ export const rewritePlate = (src, i) =>
     .replace(/\btexture\(\s*uPlate\s*,/g, `samplePlate(uPlateSlot[${i}],`);
 /* On-demand GLSL compilation: company themes are only compiled into SKY/COAST once active (or requested via ?special=).
    This shrinks the startup fragment shader by ~80% on Windows ANGLE/FXC and Raspberry Pi 5 VideoCore VII */
-const specialParam = new URLSearchParams(globalThis.location?.search || '').get('special') || '',
-  compiled = new Set(mine.map((t, i) => (specialParam.includes(t.id) ? i : -1)).filter((i) => i >= 0));
+const compiled = new Set(mine.map((t, i) => (askedIds.has(t.id) ? i : -1)).filter((i) => i >= 0));
 export function ensureCompiled(te, ge) {
   let added = false;
   for (let i = 0; i < mine.length; i++) {
