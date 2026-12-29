@@ -1,7 +1,7 @@
 {
   "name": "Folioscape",
   "short_name": "Folioscape",
-  "start_url": "/config.html",
+  "start_url": "/config",
   "display": "standalone",
   "background_color": "#0e1012",
   "theme_color": "#0e1012",

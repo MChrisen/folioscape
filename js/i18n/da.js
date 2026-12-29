@@ -443,6 +443,9 @@ export default {
   'pin.clearOthers': 'Log andre enheder ud',
   'pin.cleared': 'Andre enheder er logget ud.',
   /* system status */
+  'phone.title': 'Telefon',
+  'phone.open': 'Åbn på telefon',
+  'phone.text': 'Scan koden med telefonen på samme Wi-Fi for at åbne indstillinger og styre tavlen.',
   'health.title': 'System',
   'health.up': 'Oppe i {time}',
   'health.uptime': 'Oppe i',

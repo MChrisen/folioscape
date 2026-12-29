@@ -114,7 +114,7 @@ test('PWA manifest, icon.svg, and config.html meta/link tags are valid', () => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   assert.equal(manifest.name, 'Folioscape');
   assert.equal(manifest.short_name, 'Folioscape');
-  assert.equal(manifest.start_url, '/config.html');
+  assert.equal(manifest.start_url, '/config');
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.background_color, '#0e1012');
   assert.equal(manifest.theme_color, '#0e1012');
@@ -133,6 +133,14 @@ test('PWA manifest, icon.svg, and config.html meta/link tags are valid', () => {
   assert.match(html, /<meta name="theme-color" content="#0e1012">/);
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
   assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
+  assert.match(html, /<body class="config-page">/);
+
+  /* Board full-viewport overflow:hidden must NOT lock scrolling on /config */
+  const styleCss = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(styleCss, /html\[data-server\]\s+body:has\(#frame\)/);
+  assert.doesNotMatch(styleCss, /html\[data-server\]\s+body\s*\{/);
+  const settingsCss = readFileSync(new URL('../settings-page.css', import.meta.url), 'utf8');
+  assert.match(settingsCss, /body\.config-page\s*\{[^}]*overflow-y:\s*auto/);
 });
 
 test('settings-schema supports dim and lastBackup with backwards-compatible defaults and validation', () => {
@@ -347,4 +355,17 @@ test('settings-page integrates live api/day totals, On the wall card, look.in sh
 
   press('showWeekend');
   await until(() => weekendCalls === 1 && /showing the weekend view for 5 min/i.test(groundHtml()));
+});
+
+test('phone QR code renders in settings when health.lanUrl is present and points to /config', async () => {
+  setLanguage('en');
+  const { preferencesHtml, phoneConfigUrl } = await import('../js/config/preferences.js');
+  assert.equal(phoneConfigUrl({ lanUrl: 'http://192.168.1.42:8787/' }), 'http://192.168.1.42:8787/config');
+  assert.equal(phoneConfigUrl({ lanUrl: null }), '');
+  const html = preferencesHtml({ health: { uptime: 120, lanUrl: 'http://192.168.1.42:8787' } });
+  assert.match(html, /class="phone-qr-section"/);
+  assert.match(html, /<svg[^>]+viewBox=/);
+  assert.match(html, /192\.168\.1\.42:8787\/config/);
+  const noLan = preferencesHtml({ health: { uptime: 120, lanUrl: null } });
+  assert.doesNotMatch(noLan, /class="phone-qr-section"/);
 });

@@ -43,7 +43,7 @@ async function start() {
           : null;
       },
       locked() {
-        location.replace('config.html?board');
+        location.replace(SERVER ? 'config?board' : 'config.html?board');
         return new Promise(() => {});
       },
       async wait(n, e) {

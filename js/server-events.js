@@ -11,7 +11,7 @@ const heard = new Set();
 const touch = () => {
   lastSeen = Date.now();
 };
-const isBoard = () => !/\/config\.html$/i.test(globalThis.location?.pathname || '');
+const isBoard = () => !/\/config(\.html)?\/?$/i.test(globalThis.location?.pathname || '');
 function stopWatch() {
   if (!watch) return;
   clearInterval(watch);

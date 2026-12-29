@@ -439,6 +439,9 @@ export default {
   'pin.clearOthers': 'Log out other devices',
   'pin.cleared': 'Other devices have been logged out.',
   /* system status */
+  'phone.title': 'Phone',
+  'phone.open': 'Open on phone',
+  'phone.text': 'Scan with your phone on the same Wi-Fi to open settings and control the board.',
   'health.title': 'System',
   'health.up': 'Up {time}',
   'health.uptime': 'Uptime',

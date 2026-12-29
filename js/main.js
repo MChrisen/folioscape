@@ -1765,7 +1765,7 @@ let tvCard = null,
   tvLan = undefined,
   tvLanReq = null;
 const tvConfigUrl = () =>
-  tvLan ? `${tvLan.replace(/\/+$/, '')}/config.html` : new URL('config.html', location.href).href;
+  tvLan ? `${tvLan.replace(/\/+$/, '')}/config` : new URL(SERVER ? 'config' : 'config.html', location.href).href;
 function renderTvCard() {
   if (!tvCard) {
     tvCard = document.createElement('aside');

@@ -8,6 +8,7 @@ import { NAME_MAX, DIM_DEFAULT, clean } from '../settings-schema.js';
 import { portfolioFault } from '../portfolio/validate.js';
 import { times, nextDay, localTime } from '../time.js';
 import { SERVER, setPin, forget } from '../portfolio/store.js';
+import { qrSvg } from '../qr.js';
 import { sheet, esc, options, download, reason } from './sheet.js';
 const FLAG_ORDER = [
   'dk',
@@ -127,6 +128,36 @@ const priceAge = (yahoo, now) => {
 const diskSize = (mb) => (mb >= 1024 ? `${num(mb / 1024, 1)}\u00a0GB` : `${num(mb, 0)}\u00a0MB`);
 const noteHtml = (n) =>
   n ? `<p class="${n.error ? 'answer' : 'note muted'}" role="${n.error ? 'alert' : 'status'}">${esc(n.text)}</p>` : '';
+export const phoneConfigUrl = (health) =>
+  typeof health?.lanUrl === 'string' && /^https?:\/\//.test(health.lanUrl)
+    ? `${health.lanUrl.replace(/\/+$/, '')}/config`
+    : '';
+function phoneQrSection({ health }) {
+  const url = SERVER ? phoneConfigUrl(health) : '';
+  if (!url) return '';
+  let svg = '';
+  try {
+    svg = qrSvg(url, { size: 156 });
+  } catch {
+    return '';
+  }
+  return `<section aria-labelledby="i-phone" class="phone-qr-section" id="phone-qr"><h2 id="i-phone">${t('phone.title')}</h2><div class="phone-qr-card"><div class="phone-qr-code" aria-hidden="true">${svg}</div><div class="phone-qr-meta"><p class="prose">${t('phone.text')}</p><p class="phone-qr-url">${esc(url.replace(/^https?:\/\//, ''))}</p></div></div></section>`;
+}
+export function phoneQrSheet(root, url) {
+  let svg = '';
+  try {
+    svg = qrSvg(url, { size: 184 });
+  } catch {
+    return;
+  }
+  const D = sheet(
+    root,
+    `<h2>${t('phone.title')}</h2><p>${t('phone.text')}</p><div class="phone-qr-sheet"><div class="phone-qr-code" aria-hidden="true">${svg}</div><p class="phone-qr-url">${esc(url.replace(/^https?:\/\//, ''))}</p></div><div class="bottom"><span><button type="button" class="primary" data-cancel>${t('close')}</button></span></div>`,
+    { label: t('phone.title') },
+  );
+  D.$('[data-cancel]').onclick = D.close;
+  D.$('[data-cancel]').focus();
+}
 function healthSection({ health, reloadNote, systemOpen, reloading }) {
   if (!SERVER || !health) return '';
   const now = Date.now(),
@@ -168,6 +199,7 @@ export function preferencesHtml({
     lastBackup = settings.get().lastBackup || '';
   return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}${prefSaved && !problem ? `<p class="note muted pref-saved" role="status">${t('saved')}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', t('pref.opens', { time: opens }))}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ dimTonight, roomNote, roomBusy })}</div></section>
  <section aria-labelledby="i-days"><h2 id="i-days">${t('days')}</h2><div><ul class="toggle-list">${['visitors', 'antics', 'christmas'].map(toggle).join('')}</ul><ul class="choices">${row('flag')}</ul></div></section>
+ ${phoneQrSection({ health })}
  ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p>${!settings.hasPin() && health?.lanOpenWithoutPin ? `<p class="notice">${t('pin.lanOpen')}</p>` : ''}<p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}
  ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p>${backupDue ? `<p class="muted backup-reminder">${lastBackup ? t('backup.old', { date: dateText(lastBackup, 'short') }) : t('backup.never')}</p>` : ''}<p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}${healthSection({ health, reloadNote, systemOpen, reloading })}`;
 }

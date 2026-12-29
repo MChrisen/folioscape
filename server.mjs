@@ -661,11 +661,12 @@ const server = http.createServer(async (q, r) => {
     if (u.pathname.startsWith('/api/')) return await api(q, r, u);
     if (q.method !== 'GET' && q.method !== 'HEAD') return json(r, { error: 'missing' }, 405);
     let p = decodeURIComponent(u.pathname);
-    if (p === '/config' || p === '/config/') {
-      r.writeHead(302, { Location: '/config.html' + u.search });
+    if (p === '/config/') {
+      r.writeHead(302, { Location: '/config' + u.search });
       return r.end();
     }
-    if (p.endsWith('/')) p += 'index.html';
+    if (p === '/config') p = '/config.html';
+    else if (p.endsWith('/')) p += 'index.html';
     const f = path.join(ROOT, path.normalize(p)),
       t = TYPES[path.extname(f)];
     if (!t || !f.startsWith(ROOT + path.sep) || /[/\\]\./.test(p)) return json(r, { error: 'missing' }, 404);

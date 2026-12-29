@@ -1,4 +1,9 @@
 /* The settings. Same world as the board: the sky carries the total, each stock is a layer, and at the bottom is the earth. */
+body.config-page {
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .settings {
   --edge: max(clamp(20px, 5.4vw, 84px), calc(50vw - 660px));
   --muted: #a9bccb;
@@ -303,6 +308,58 @@
 }
 .settings .right p {
   margin-top: 12px;
+}
+.settings .right .phone-qr-slot {
+  display: block;
+  margin-top: 8px;
+}
+.settings .right .phone-qr-slot:empty {
+  display: none;
+}
+.settings .phone-qr-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 28px;
+}
+.settings .phone-qr-code {
+  display: flex;
+  padding: 10px;
+  border-radius: 14px;
+  background: #fff;
+  width: fit-content;
+  flex: none;
+}
+.settings .phone-qr-code svg {
+  display: block;
+  width: 156px;
+  height: 156px;
+}
+.settings .phone-qr-meta {
+  display: grid;
+  gap: 10px;
+  max-width: 44ch;
+}
+.settings .phone-qr-url {
+  font:
+    500 16px/1.35 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: #f2c48d;
+  word-break: break-all;
+}
+.settings .sheet .phone-qr-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 20px;
+  text-align: center;
+}
+.settings .sheet .phone-qr-sheet .phone-qr-code svg {
+  width: 184px;
+  height: 184px;
 }
 .settings .price-error {
   color: #ffc79c;
@@ -1327,6 +1384,7 @@
   padding: 0;
   border: 0;
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
   background: #071d35;
   overscroll-behavior: contain;
 }
@@ -1535,6 +1593,10 @@
   }
   .settings .wall-list div {
     grid-template-columns: 1fr;
+  }
+  .settings .ground .phone-qr-section,
+  .settings .right .phone-qr-slot {
+    display: none;
   }
 }
 @media (max-width: 1020px) {

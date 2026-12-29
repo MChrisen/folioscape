@@ -339,10 +339,18 @@ test('sessions/clear signs out other devices while keeping the caller signed in'
   assert.equal((await ask('portfolio', { phone: true, cookie: a.cookie })).status, 401);
   assert.equal((await ask('portfolio', { phone: true, cookie: cleared.cookie })).status, 200);
 });
-test('/config redirects cleanly to /config.html preserving query parameters', async () => {
-  const res = await fetch(`http://127.0.0.1:${port}/config?board`, { redirect: 'manual' });
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get('location'), '/config.html?board');
+test('/config serves settings directly with 200 and /config/ redirects to /config preserving query parameters', async () => {
+  const direct = await fetch(`http://127.0.0.1:${port}/config?board`);
+  assert.equal(direct.status, 200);
+  assert.match(direct.headers.get('content-type') || '', /text\/html/);
+  const html = await direct.text();
+  assert.match(html, /<html data-server/);
+  assert.match(html, /class="config-page"/);
+  const slash = await fetch(`http://127.0.0.1:${port}/config/?board`, { redirect: 'manual' });
+  assert.equal(slash.status, 302);
+  assert.equal(slash.headers.get('location'), '/config?board');
+  const legacy = await fetch(`http://127.0.0.1:${port}/config.html`);
+  assert.equal(legacy.status, 200);
 });
 test('non-private Host headers are refused', async () => {
   const sendHost = (host) =>

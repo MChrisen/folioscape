@@ -28,6 +28,8 @@ import {
   backup,
   readBackup,
   isBackupDue,
+  phoneConfigUrl,
+  phoneQrSheet,
 } from './config/preferences.js';
 import * as memory from './memory.js';
 import { reportsOn } from './reports.js';
@@ -639,11 +641,20 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     const summaryText = teaser ? `${t('wall.title')} · ${teaser}` : t('wall.title');
     return `<details class="wall-now" data-d="wallNow"${opened.has('wallNow') ? ' open' : ''}><summary data-f="wallNow">${e(summaryText)}</summary>${rows.length ? `<dl class="wall-list">${rows.map(([k, v]) => `<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl>` : `<p class="muted">${t('wall.quiet')}</p>`}</details>`;
   };
+  const phoneQrBtnHtml = () =>
+    layer && store.SERVER && phoneConfigUrl(health)
+      ? `<button type="button" class="text" data-g="phoneQr">${t('phone.open')}</button>`
+      : '';
+  const syncPhoneQrSlot = () => {
+    const slot = top.querySelector('.phone-qr-slot');
+    if (slot) slot.innerHTML = phoneQrBtnHtml();
+  };
   function showTop() {
     const quantity = R?.now.length || 0,
       thing = R?.look.length || 0,
-      board = `<a class="button" href="index.html" data-board-link>${t('seeBoard')}</a>`,
-      right = `<div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>` : phase !== 'locked' && saved ? board : ''}</div>`,
+      board = `<a class="button" href="${store.SERVER ? '/' : 'index.html'}" data-board-link>${t('seeBoard')}</a>`,
+      qrSlot = layer && store.SERVER ? `<span class="phone-qr-slot">${phoneQrBtnHtml()}</span>` : '',
+      right = `<div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>${qrSlot}` : phase !== 'locked' && saved ? board : ''}</div>`,
       H = (x) => `<div class="left"><h1>${t('portfolio')}</h1>${x}</div>${right}`;
     const F = errors.length
       ? `<ul class="errors">${errors.map((f) => `<li><b>${e(f.name)}</b> ${e(f.text)}</li>`).join('')}</ul>`
@@ -675,7 +686,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         todayHtml = live?.anyLive
           ? `<p class="today-gain">${arrow(live.dayDiff)}<span>${mask(moneySigned, live.dayDiff)}</span> <span>${percent(live.dayPct)}</span> <small>${t('today.change')}</small></p>`
           : '';
-      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${mask(money, val)}</span>${!hideLocal && K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true">${hideLocal ? t('guest.masked') : ''}</span>${!hideLocal && K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p>${todayHtml}<p class="gain">${arrow(gain)}<span>${mask(moneySigned, gain)}</span> <span>${pct === null ? '' : percent(pct)}</span> <small>${t(Math.round(gain) < 0 ? 'loss.since' : 'gain.since')}</small></p>${totalReturnHtml()}<p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}${pricesError ? `<span class="mobileOnly price-error" role="alert">${t('prices.none')}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch({ hideLocal, showLocalToggle: !layer }) : firstSetup()}${wallNowHtml()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>` : saved ? board : ''}<p class="price-day">${priceDay}</p>${pricesError ? `<p class="price-error" role="alert">${t('prices.none')}</p>` : ''}</div>`;
+      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${mask(money, val)}</span>${!hideLocal && K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true">${hideLocal ? t('guest.masked') : ''}</span>${!hideLocal && K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p>${todayHtml}<p class="gain">${arrow(gain)}<span>${mask(moneySigned, gain)}</span> <span>${pct === null ? '' : percent(pct)}</span> <small>${t(Math.round(gain) < 0 ? 'loss.since' : 'gain.since')}</small></p>${totalReturnHtml()}<p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}${pricesError ? `<span class="mobileOnly price-error" role="alert">${t('prices.none')}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch({ hideLocal, showLocalToggle: !layer }) : firstSetup()}${wallNowHtml()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>${qrSlot}` : saved ? board : ''}<p class="price-day">${priceDay}</p>${pricesError ? `<p class="price-error" role="alert">${t('prices.none')}</p>` : ''}</div>`;
       if (!hideLocal) {
         const el = $('[data-total]'),
           v = { v: lastNumber || 0 };
@@ -934,6 +945,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       health = h;
       if (!systemToggled && (h.piThrottled === true || (Number(h.yahoo?.rateLimitedUntil) || 0) > Date.now()))
         opened.add('system');
+      syncPhoneQrSlot();
       refreshGround();
     } catch {
       /* health is optional; older servers or offline state simply omit the status section */
@@ -1530,6 +1542,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         refreshGround();
       }
     },
+    phoneQr: () => {
+      const url = phoneConfigUrl(health);
+      if (url) phoneQrSheet(root, url);
+    },
     copy: async () => {
       await backup({ ...draft, saved: draft.saved || null });
       refreshGround();
@@ -1752,7 +1768,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       root.classList.toggle('drop', v);
       painting.drop(v);
     },
-    goal = layer ? root : window;
+    goal = layer ? root.parentElement || root : window;
   const busy = () => !!root.querySelector('dialog.sheet'),
     on = {
       dragenter(x) {

@@ -394,7 +394,7 @@ summary:focus-visible,
   font-size: 15px;
 }
 /* Local server: always render pure full-viewport board from first paint, never flash demo controls */
-html[data-server] body {
+html[data-server] body:has(#frame) {
   overflow: hidden;
 }
 html[data-server] main {
