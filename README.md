@@ -8,7 +8,8 @@ The day's price curve is the land. The weather is your result.<br>You can tell h
 
 ### [▶ Try the live demo](https://mchrisen.github.io/folioscape/)
 
-Right in your browser, with nothing to install. Play a day, change the weather or try an earnings day.
+Right in your browser, with nothing to install. Play a day, change the weather or try an earnings day.<br>
+Or see it with [stocks you choose yourself](https://mchrisen.github.io/folioscape/?tickers=AAPL:30,NVDA:30,GOOGL:20,AMZN:20). The prices in the demo are invented.
 
 [Quick start](#quick-start) · [Features](#features) · [Guide](docs/guide.md) · [PC & TV](docs/tv.md) · [Raspberry Pi](docs/raspberry-pi.md) · [Make your own theme](docs/development.md#themes)
 
@@ -51,9 +52,16 @@ Overnight, pre-market, open and after hours each have their own light. The man w
 
 ### Earnings days change the whole world
 
-When one of your companies reports, the landscape becomes theirs for the day. Eight companies have a world of their own: SpaceX, Tesla, Palantir, Anthropic, Apple, NVIDIA, Alphabet/Google and Amazon.
+When one of your companies reports, the landscape becomes theirs for the day. Eight companies have a world of their own: SpaceX, Tesla, Palantir, Anthropic, Apple, NVIDIA, Alphabet and Amazon.
 
-<img src="docs/images/worlds.webp" width="100%" alt="Mars with a rocket for SpaceX, a green future for Tesla, mountains under surveillance for Palantir and layers of warm paper for Anthropic">
+<img src="docs/images/worlds.webp" width="100%" alt="Mars with a rocket for SpaceX, a green future for Tesla, mountains under surveillance for Palantir, layers of warm paper for Anthropic, a round campus in an orchard valley for Apple, emerald hills and a floating prism for NVIDIA, tent roofs by the bay for Alphabet and glass spheres by the water for Amazon">
+
+The man lives in them too. A drone brings him a parcel on Amazon's day, and a driverless car stops for him on Alphabet's.
+
+<p align="center">
+<img src="docs/images/man-drone.webp" width="49%" alt="A drone puts a parcel down beside the man, who kneels and opens it">
+<img src="docs/images/man-waymo.webp" width="49%" alt="A driverless car stops beside the man, and he waves">
+</p>
 
 Every other company gets a scene for its industry, looked up automatically, so no stock is left out.
 
@@ -69,7 +77,7 @@ When the market closes for the week, the history of your portfolio grows across 
 
 ### He has a life of his own
 
-Now and then the man gets an idea. There are 21 of them, and they never get in the way of the numbers.
+Now and then the man gets an idea. There are more than 20 of them, and they never get in the way of the numbers.
 
 <p align="center">
 <img src="docs/images/man-balloon.webp" width="49%" alt="The man is lifted off the hill by a red balloon">
@@ -95,6 +103,12 @@ One tap on your phone takes every amount off the board. It switches back by itse
 
 <img src="docs/images/guest-mode.webp" width="100%" alt="The board in guest mode, with the day's percentage as the big number and no amounts">
 
+### Your phone is the remote control
+
+Open the settings page on your phone and add it to the home screen. It shows the same numbers as the wall, tells you what is happening up there right now, and lets you dim the screen for the evening or show the weekend view. You can hide the amounts on the phone alone, or keep a single stock off the board.
+
+<img src="docs/images/phone.webp" width="100%" alt="Three phone screens: the portfolio with today's result, a list of what is on the wall right now, and the controls for the room">
+
 ### Set up from your phone or computer
 
 Drop in the file from your broker or type the trades yourself. If the format is new to Folioscape, it guesses the columns, shows you how it reads them and remembers your answer.
@@ -111,6 +125,8 @@ Drop in the file from your broker or type the trades yourself. If the format is 
 - English and Danish
 - Several screens at once, all updated within seconds
 - PIN, night dimming, and backup to one file
+- A mode for TVs that is driven with the remote control
+- Your own name for a stock, and the choice to leave it off the board
 - Keeps the last prices and says how old they are if the network is gone
 
 ## Quick start

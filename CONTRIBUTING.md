@@ -8,7 +8,7 @@ Folioscape is built to live on a wall all day — never like a trading terminal.
 
 1. **One horizon glow.** Keep lighting unified from a single light source at the horizon; avoid competing spotlights or neon accents.
 2. **Calm surfaces.** Soft atmospheric transitions, restrained contrast, and readable typography from across the room.
-3. **Fixed thresholds.** Weather and special events follow the same scale every day (e.g., drizzle at −1.5%, thunder at −3.5%, green meadow at +3%, flowers at +5%, visitors at +5%) so the board stays readable without reading numbers.
+3. **Fixed thresholds.** Weather and special events follow the same scale every day (e.g., a grey sky at −1.5%, thunder at −3.5%, green meadow at +3%, flowers at +5%, visitors at +5%) so the board stays readable without reading numbers.
 4. **Nothing flashes.** Price updates roll calmly in the numbers and shape of the land — never flash colors, pulse borders, or blink warnings.
 5. **Nothing man-made bends along the curve.** Buildings, tracks, bridges, and structures stay level and grounded rather than warping along the intraday price line.
 

@@ -73,14 +73,22 @@ Two devices can change the portfolio at the same time. The one that saves last s
 | Clock | 12 or 24 hours |
 | Hemisphere | Decides which season it is |
 | Name | Shown above the total. The first setup suggests one |
+| Market rhythm | Which exchange the board's day follows. Automatic is New York as soon as you own one American stock, otherwise the exchange with the largest share of the portfolio |
 | Flag | The flag the man carries |
 | Visitors | Whether rising stocks come to visit |
 | The man's antics | Whether he flies a kite, reads a book and so on |
 | Christmas | Whether December is celebrated |
-| Night dimming | Darkens the screen from 23:00 to 06:30. Off by default, and offered during the first setup |
+| Night dimming | Darkens the screen from 23:00 to 06:30. Off by default, and offered during the first setup. The hours and the strength can be changed |
+| Dim tonight | Dims every screen now, until 03:00 |
+| Show weekend | Shows the weekend view on the board for five minutes |
+| Hide amounts on this device | Only the page you are looking at. The board does not change |
 | Guest mode | Percentages only, until 03:00. The switch is at the top of the page |
 | PIN | Asked for once on each device. Optional. Choosing or changing it also disconnects the devices that are already connected |
 | Backup | One file with your trades and settings, without the PIN and account numbers |
+
+**One stock at a time.** Open a stock on the settings page to give it another name on the board or to keep it off the board. A hidden stock still counts in the total, but it is not named, does not visit and has no earnings day.
+
+**On your phone.** Add `config.html` to the home screen and it opens like an app. **On the wall right now** says what moves most, who reports next, how many stones the cairn has and how far it is to the next milestone.
 
 ## Guest mode
 

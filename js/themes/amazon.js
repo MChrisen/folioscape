@@ -800,6 +800,7 @@ function drawRivianLights({ c }) {
   c.fill();
 }
 
+let vanShown = 1;
 function placeRivianVan(k, x, alpha, sk = 0.86) {
   if (alpha <= 0.003 || !Number.isFinite(x)) return;
   const h1 = -55 * sk,
@@ -869,10 +870,12 @@ export default {
 
     // 1. Calm Rivian EDV 700 electric delivery van gliding along the landscape ridge (~24s crossing every 56s; phase-offset puts it cleanly in view at T = 0)
     const vanPhase = time(k.T, 56, 6.2);
+    /* it slips into the haze while the drone delivers, so there is only one thing to look at */
+    vanShown += ((k.act?.amazonDrone ? 0 : 1) - vanShown) * 0.04;
     if (vanPhase < 24) {
       const vx = -160 + vanPhase * 96;
       const vanFade = smooth(-160, -70, vx) * (1 - smooth(1980, 2080, vx));
-      placeRivianVan(k, vx, vis * vanFade);
+      placeRivianVan(k, vx, vis * vanFade * vanShown);
     }
 
     if (k.act?.amazonDrone) return; // yield smoothly while the amazonDelivery antic flies its own drone
