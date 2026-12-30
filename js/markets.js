@@ -113,20 +113,19 @@ export function closedDays(code, y, easter) {
   return o;
 }
 /** Which market do the holdings follow by default? [[symbol, value], …] → a code from the list above, or null for New York.
-    One American stock is enough for New York: its day covers the European one as well, so nothing goes quiet while something still trades.
-    Otherwise the exchange with the largest share decides. Currencies and coins have no say */
+    The exchange with the largest share of portfolio value wins (ties prefer New York). Currencies and coins have no say */
 export function marketOf(list) {
   const sum = {};
   for (const [s, v] of list) {
     if (!s || /=X$|-(USD|EUR|DKK)$/.test(s)) continue;
-    const c = s.match(/\.([A-Z]+)$/)?.[1];
-    if (!c) return null;
-    sum[c] = (sum[c] || 0) + (v || 0);
+    const c = marketOfSymbol(s),
+      key = c || 'US';
+    sum[key] = (sum[key] || 0) + (v > 0 ? v : 0);
   }
-  const top = Object.entries(sum).sort((a, b) => b[1] - a[1])[0]?.[0];
-  return M[top] ? top : null;
+  const top = Object.entries(sum).sort((a, b) => b[1] - a[1] || (a[0] === 'US' ? -1 : b[0] === 'US' ? 1 : 0))[0]?.[0];
+  return top && top !== 'US' && M[top] ? top : null;
 }
-/** Resolves an explicit market preference ('US', exchange code, or null for automatic) to a market code or null for New York */
+/** Resolves an explicit market preference ('US', exchange code, or null for automatic largest share) to a market code or null for New York */
 export function resolveMarket(choice, list = []) {
   if (choice === 'US') return null;
   if (choice && M[choice]) return choice;

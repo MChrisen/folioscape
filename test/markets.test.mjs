@@ -24,13 +24,30 @@ const u = (s) => Date.parse(s),
     }
     return h;
   };
-test('one American stock is enough for New York, so nothing goes quiet while it still trades; otherwise the largest share decides', () => {
+test('the largest share of portfolio value decides the market by default, and explicit choice overrides it', () => {
   assert.equal(
     marketOf([
       ['TSLA', 1],
       ['NOVO-B.CO', 99],
     ]),
+    'CO',
+    'a small US holding must not force a 99% Danish portfolio onto New York time',
+  );
+  assert.equal(
+    marketOf([
+      ['TSLA', 60],
+      ['NOVO-B.CO', 40],
+    ]),
     null,
+    'majority US value follows New York',
+  );
+  assert.equal(
+    marketOf([
+      ['TSLA', 50],
+      ['NOVO-B.CO', 50],
+    ]),
+    null,
+    'exact tie prefers New York deterministically',
   );
   assert.equal(
     marketOf([
@@ -44,9 +61,9 @@ test('one American stock is enough for New York, so nothing goes quiet while it 
   assert.equal(marketOf([['0700.HK', 1]]), null);
   assert.equal(marketOf([]), null);
 
-  /* Explicit user preference in settings overrides the automatic choice */
+  /* Explicit user preference in settings overrides largest-share default */
   const mostlyDanish = [
-    ['VOLV-B.ST', 10],
+    ['TSLA', 10],
     ['NOVO-B.CO', 90],
   ];
   assert.equal(resolveMarket(null, mostlyDanish), 'CO');

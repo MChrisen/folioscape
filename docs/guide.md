@@ -73,7 +73,7 @@ Two devices can change the portfolio at the same time. The one that saves last s
 | Clock | 12 or 24 hours |
 | Hemisphere | Decides which season it is |
 | Name | Shown above the total. The first setup suggests one |
-| Market rhythm | Which exchange the board's day follows. Automatic is New York as soon as you own one American stock, otherwise the exchange with the largest share of the portfolio |
+| Market rhythm | Which exchange the board's day follows. Automatic is the exchange that holds the largest share of the portfolio |
 | Flag | The flag the man carries |
 | Visitors | Whether rising stocks come to visit |
 | The man's antics | Whether he flies a kite, reads a book and so on |
