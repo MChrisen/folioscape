@@ -554,6 +554,294 @@ const TURN_PAGE = {
   handR: [11.8, 41.6],
 };
 
+/* ---- Iconic Slate-Blue Amazon Rivian EDV 700 Electric Delivery Van ----
+   Real EDV 700 proportions (~278" L x 115" H -> 2.42:1), monobox cargo silhouette, 4 stamped panel seams,
+   vertical oval LED headlamp pod, subtle luminous sky-cyan fleet curve accent (original artwork, no trademarked logos).
+   Origin (0, 0) at road contact centered between axles; y upwards, facing right (length ~184px). */
+function drawRivianVan({ c, K }, { wheel = 0, light = 0 } = {}) {
+  const sky = bl(K.top, K.hor, 0.46),
+    /* signature dark slate-blue fleet paint harmoniously blended into the scene light */
+    slateTop = bl(K.far('#3a5572', 0.06), K.glow, 0.22),
+    slateMid = K.far('#23384e', 0.07),
+    slateLow = K.far('#182738', 0.08),
+    cladding = K.far('#131920', 0.06),
+    glass = bl(K.far('#16202a', 0.06), sky, 0.26),
+    cyanAccent = bl(K.far('#5cc2e6', 0.04), K.glow, 0.22),
+    rim = bl(K.far('#aeb9c4', 0.06), K.glow, 0.16),
+    lin = (x0, y0, x1, y1, stops) => {
+      const g = c.createLinearGradient(x0, y0, x1, y1);
+      for (const [u, f, a] of stops) g.addColorStop(u, css(f, a ?? 1));
+      return g;
+    };
+
+  // 1. Soft contact shadow on the ground
+  {
+    const sg = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    c.save();
+    c.translate(0, 0.5);
+    c.scale(98, 5.2);
+    sg.addColorStop(0, css(bl(K.land, [0, 0, 0], 0.72), 0.84));
+    sg.addColorStop(0.74, css(bl(K.land, [0, 0, 0], 0.58), 0.5));
+    sg.addColorStop(1, css(K.land, 0));
+    c.fillStyle = sg;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+
+  const WHEELS = [
+    [-55, 14.2],
+    [55, 14.2],
+  ];
+
+  // 2. Dark lower underbody chassis & wheel arch recesses
+  c.fillStyle = css(cladding);
+  V.path([
+    [-90, 13],
+    [88, 12.5],
+    [91, 20],
+    [-92, 20],
+  ]);
+  c.fill();
+  for (const [wx, wy] of WHEELS) {
+    c.fillStyle = css(bl(cladding, [0, 0, 0], 0.45));
+    c.beginPath();
+    c.arc(wx, wy, 16.4, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // 3. Monobox Rivian EDV 700 cargo van body silhouette (short front overhang, tall flat roofline)
+  const body = [
+    [-92, 16],
+    [-92.5, 68],
+    [-92, 73.5, -86, 75.5],
+    [62, 75.5],
+    [71, 75.2, 75.5, 70.5],
+    // steep aerodynamic cab windshield dropping to friendly vertical nose
+    [83.5, 51, 89.5, 39],
+    [92.5, 33, 92.8, 22],
+    [92.2, 15.5, 87, 13.5],
+    [71, 13.2],
+    // front wheel arch cutout
+    [69, 27.5, 55, 30.2],
+    [41, 27.5, 39, 13.2],
+    [-39, 13.2],
+    // rear wheel arch cutout
+    [-41, 27.5, -55, 30.2],
+    [-69, 27.5, -71, 13.8],
+    [-89, 14.2],
+  ];
+
+  c.save();
+  V.path(body);
+  c.clip();
+
+  // Slate-blue metallic van body gradient
+  c.fillStyle = lin(0, 76, 0, 12, [
+    [0, slateTop],
+    [0.14, slateMid],
+    [0.64, slateMid],
+    [0.86, slateLow],
+    [1, cladding],
+  ]);
+  c.fillRect(-96, 10, 194, 68);
+
+  // Subtle horizon sky catchlight across roof shoulder
+  c.fillStyle = lin(0, 76, 0, 58, [
+    [0, bl(K.glow, [1, 1, 1], 0.3), 0.34],
+    [0.55, slateTop, 0.14],
+    [1, slateMid, 0],
+  ]);
+  c.fillRect(-94, 58, 190, 20);
+
+  // Dark matte lower protective cladding band along the bottom skirt
+  c.fillStyle = css(cladding, 0.92);
+  c.fillRect(-96, 10, 194, 9.6);
+
+  // Four subtle stamped vertical structural panel seams along the EDV 700 cargo bay
+  c.strokeStyle = css(slateLow, 0.62);
+  c.lineWidth = 0.85;
+  for (const sx of [-62, -31, 0, 31]) {
+    c.beginPath();
+    c.moveTo(sx, 20);
+    c.lineTo(sx, 74);
+    c.stroke();
+  }
+
+  // Horizontal upper beltline crease running smoothly from cab to rear
+  c.strokeStyle = css(slateTop, 0.48);
+  c.lineWidth = 0.9;
+  c.beginPath();
+  c.moveTo(-90, 42.5);
+  c.lineTo(86, 41.2);
+  c.stroke();
+
+  // Iconic sweeping luminous sky-cyan side accent arc (unmistakable electric delivery fleet motif, zero text/logo)
+  c.strokeStyle = css(cyanAccent, 0.78);
+  c.lineWidth = 2.6;
+  c.beginPath();
+  c.moveTo(-74, 44.5);
+  c.quadraticCurveTo(-22, 34.0, 24, 43.2);
+  c.stroke();
+  // Crisp thin secondary highlight gleam above the arc
+  c.strokeStyle = css(bl(cyanAccent, [1, 1, 1], 0.45), 0.52);
+  c.lineWidth = 0.9;
+  c.beginPath();
+  c.moveTo(-70, 46.2);
+  c.quadraticCurveTo(-22, 36.4, 21, 44.8);
+  c.stroke();
+
+  c.restore();
+
+  // 4. Flush panoramic windshield & tall curbside sliding cab door window
+  const cabGlass = [
+    [39.5, 43.2],
+    [39.5, 67.2],
+    [40.5, 69.5, 43.5, 69.8],
+    [68.5, 69.8],
+    [72.5, 69.4, 74.8, 65.5],
+    [81.8, 48.2, 85.4, 41.8],
+    [42.5, 41.8],
+  ];
+  c.fillStyle = lin(60, 70, 60, 41, [
+    [0, bl(glass, sky, 0.36), 0.96],
+    [0.5, glass, 0.96],
+    [1, bl(glass, cladding, 0.4), 0.98],
+  ]);
+  V.path(cabGlass);
+  c.fill();
+  // Soft warm cab interior glow at dusk/night
+  if (light > 0.25) {
+    c.fillStyle = `rgba(255,212,138,${(0.16 * light).toFixed(3)})`;
+    V.path(cabGlass);
+    c.fill();
+  }
+  // Cab A-pillar divider & door handle
+  c.strokeStyle = css(cladding, 0.92);
+  c.lineWidth = 2.0;
+  c.beginPath();
+  c.moveTo(68.2, 69.8);
+  c.lineTo(75.4, 41.8);
+  c.stroke();
+  c.strokeStyle = css(bl(slateTop, K.glow, 0.3), 0.65);
+  c.lineWidth = 0.85;
+  c.beginPath();
+  c.moveTo(-86, 75.5);
+  c.lineTo(64, 75.5);
+  c.stroke();
+
+  // 5. Friendly Rivian vertical oval LED headlight pod & vertical rear ruby LED bar
+  c.fillStyle = css(cladding);
+  c.beginPath();
+  c.ellipse(89.5, 29.8, 2.8, 5.2, 0.08, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = `rgba(252,248,236,${(0.72 + 0.28 * light).toFixed(3)})`;
+  c.lineWidth = 1.45;
+  c.beginPath();
+  c.ellipse(89.7, 29.8, 1.8, 3.8, 0.08, 0, Math.PI * 2);
+  c.stroke();
+  // Vertical ruby rear taillight bar
+  c.strokeStyle = `rgba(242,68,52,${(0.55 + 0.42 * light).toFixed(3)})`;
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(-91.8, 26);
+  c.lineTo(-91.8, 42);
+  c.stroke();
+
+  // 6. Spinning commercial EV wheels
+  for (const [wx, wy] of WHEELS) {
+    c.fillStyle = css(bl(cladding, [0, 0, 0], 0.35));
+    c.beginPath();
+    c.arc(wx, wy, 14.0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = css(bl(cladding, slateMid, 0.25));
+    c.beginPath();
+    c.arc(wx, wy, 9.2, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = css(rim, 0.85);
+    c.lineWidth = 1.3;
+    c.beginPath();
+    c.arc(wx, wy, 8.8, 0, Math.PI * 2);
+    c.stroke();
+    c.save();
+    c.translate(wx, wy);
+    c.rotate(-wheel);
+    c.strokeStyle = css(rim, 0.78);
+    c.lineWidth = 1.45;
+    for (let s = 0; s < 5; s++) {
+      const a = (s * Math.PI * 2) / 5;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * 2.2, Math.sin(a) * 2.2);
+      c.lineTo(Math.cos(a) * 8.4, Math.sin(a) * 8.4);
+      c.stroke();
+    }
+    c.restore();
+    c.fillStyle = css(rim, 0.9);
+    c.beginPath();
+    c.arc(wx, wy, 2.2, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+function drawRivianLights({ c }) {
+  const g = c.createRadialGradient(0, 0, 2, 0, 0, 240);
+  g.addColorStop(0, 'rgba(255,244,220,0.22)');
+  g.addColorStop(0.35, 'rgba(255,242,212,0.08)');
+  g.addColorStop(1, 'rgba(255,238,204,0)');
+  c.fillStyle = g;
+  V.path([
+    [0, 4],
+    [235, 22],
+    [240, -34],
+    [0, -4],
+  ]);
+  c.fill();
+}
+
+function placeRivianVan(k, x, alpha, sk = 0.86) {
+  if (alpha <= 0.003 || !Number.isFinite(x)) return;
+  const h1 = -55 * sk,
+    h2 = 55 * sk,
+    b = k.groundY(x + h1),
+    f = k.groundY(x + h2),
+    v = clamp(Math.atan2(b - f, h2 - h1), -0.36, 0.36),
+    y = (b * h2 - f * h1) / (h2 - h1),
+    vk = Math.round(v * 70) / 70,
+    light = k.t === 'night' ? 1 : k.t === 'evening' ? 0.72 : k.d < -1.2 ? 0.68 : 0.12,
+    wheel = x / (14.0 * sk);
+
+  k.thing('amazonRivianVan', {
+    w: 240,
+    h: 112,
+    ox: 118,
+    oy: 96,
+    x,
+    y: y + 1.2,
+    scale: sk,
+    alpha,
+    behind: true,
+    edge: 0.36,
+    draw: (o) => V.at(0, 0, vk, () => drawRivianVan(o, { wheel, light })),
+  });
+  if (light > 0.32) {
+    k.thing('amazonRivianLight', {
+      w: 256,
+      h: 92,
+      ox: 6,
+      oy: 48,
+      x: x + 86 * sk * Math.cos(vk) - 29 * sk * Math.sin(vk),
+      y: y - 29 * sk * Math.cos(vk) - 86 * sk * Math.sin(vk),
+      alpha: alpha * light,
+      behind: true,
+      edge: 0,
+      key: 'rvl' + vk,
+      draw: (o) => V.at(0, 0, vk, () => drawRivianLights(o)),
+    });
+  }
+}
+
 export default {
   id: 'amazon',
   ticker: 'AMZN',
@@ -567,10 +855,19 @@ export default {
     u.amazonN = E('amazonN', t === 'night' ? 1 : t === 'evening' ? 0.62 : t === 'morning' ? 0.22 : 0, dt)[0];
   },
 
-  /* Living 2D foreground: Prime Air MK30 delivery drone + warm kraft parcel on BOTH Earnings Day (k.a) and +5% Guest (k.g) */
+  /* Living 2D foreground: Slate-blue Rivian EDV electric delivery van + Prime Air MK30 drone & kraft parcel on BOTH Earnings Day (k.a) and +5% Guest (k.g) */
   draw(k) {
     const vis = Math.max(k.a, k.g);
     if (vis < 0.004) return;
+
+    // 1. Calm Rivian EDV 700 electric delivery van gliding along the landscape ridge (~24s crossing every 56s; phase-offset puts it cleanly in view at T = 0)
+    const vanPhase = time(k.T, 56, 6.2);
+    if (vanPhase < 24) {
+      const vx = -160 + vanPhase * 96;
+      const vanFade = smooth(-160, -70, vx) * (1 - smooth(1980, 2080, vx));
+      placeRivianVan(k, vx, vis * vanFade);
+    }
+
     if (k.act?.amazonDrone) return; // yield smoothly while the amazonDelivery antic flies its own drone
 
     const side = k.x > 1150 ? -1 : 1;

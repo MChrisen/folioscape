@@ -845,6 +845,117 @@ function drawWorldMap({ c, K, T, q }, open, pinAlpha, pinBob) {
   c.restore();
 }
 
+/* ---- Iconic Googleplex / Bay View Campus Cruiser Bicycle (GBike) ----
+   Minimalist step-through cruiser with muted coastal-harmony blue/red/ochre/sage accents (no logos). Origin (0,0) at ground center, y-up. */
+function drawGBike({ c, K }) {
+  const tire = K.far('#1c2228', 0.06),
+    rim = bl(K.far('#cbd4dc', 0.06), K.glow, 0.16),
+    blue = bl(K.far('#3c74b8', 0.10), K.glow, 0.12),
+    red = bl(K.far('#c85244', 0.12), K.glow, 0.10),
+    ochre = bl(K.far('#d6a23e', 0.10), K.glow, 0.14),
+    sage = bl(K.far('#468c5e', 0.12), K.glow, 0.10),
+    seat = K.far('#2a2826', 0.08);
+
+  // Soft ground shadow
+  const sh = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+  c.save();
+  c.translate(0, 0.4);
+  c.scale(26, 2.8);
+  sh.addColorStop(0, css(bl(K.land, [0, 0, 0], 0.55), 0.55));
+  sh.addColorStop(1, css(K.land, 0));
+  c.fillStyle = sh;
+  c.fillRect(-1, -1, 2, 2);
+  c.restore();
+
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+
+  // Spoked front & rear wheels
+  for (const wx of [-15, 15]) {
+    c.strokeStyle = css(rim, 0.38);
+    c.lineWidth = 0.65;
+    for (let s = 0; s < 6; s++) {
+      const a = (s * Math.PI) / 6;
+      c.beginPath();
+      c.moveTo(wx - Math.cos(a) * 8.2, 9.2 - Math.sin(a) * 8.2);
+      c.lineTo(wx + Math.cos(a) * 8.2, 9.2 + Math.sin(a) * 8.2);
+      c.stroke();
+    }
+    c.strokeStyle = css(tire, 0.94);
+    c.lineWidth = 2.0;
+    c.beginPath();
+    c.arc(wx, 9.2, 8.8, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = css(rim, 0.72);
+    c.lineWidth = 0.8;
+    c.beginPath();
+    c.arc(wx, 9.2, 7.2, 0, Math.PI * 2);
+    c.stroke();
+  }
+
+  // Subtle sage rear fender & ochre front fender
+  c.strokeStyle = css(sage, 0.92);
+  c.lineWidth = 1.65;
+  c.beginPath();
+  c.arc(-15, 9.2, 10.4, 0.35, Math.PI * 0.92);
+  c.stroke();
+  c.strokeStyle = css(ochre, 0.92);
+  c.beginPath();
+  c.arc(15, 9.2, 10.4, 0.15, Math.PI * 0.72);
+  c.stroke();
+
+  // Rear triangle (warm ochre)
+  c.strokeStyle = css(ochre, 0.95);
+  c.lineWidth = 1.75;
+  c.beginPath();
+  c.moveTo(-15, 9.2);
+  c.lineTo(-2, 10.2);
+  c.lineTo(-7.2, 22.8);
+  c.closePath();
+  c.stroke();
+
+  // Swept cruiser step-through down tube (iconic Googleplex blue)
+  c.strokeStyle = css(blue, 0.96);
+  c.lineWidth = 2.1;
+  c.beginPath();
+  c.moveTo(-2, 10.2);
+  c.quadraticCurveTo(5.5, 13.5, 10.2, 23.6);
+  c.stroke();
+
+  // Front fork & handlebar stem (muted crimson red)
+  c.strokeStyle = css(red, 0.95);
+  c.lineWidth = 1.9;
+  c.beginPath();
+  c.moveTo(15, 9.2);
+  c.lineTo(9.2, 27.6);
+  c.stroke();
+
+  // Swept silver cruiser handlebars & front wire basket
+  c.strokeStyle = css(rim, 0.92);
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(9.2, 27.6);
+  c.quadraticCurveTo(6.2, 29.2, 3.6, 28.0);
+  c.stroke();
+  c.strokeStyle = css(rim, 0.76);
+  c.lineWidth = 1.0;
+  c.strokeRect(11.4, 21.6, 6.2, 5.0);
+
+  // Saddle post & cruiser saddle
+  c.strokeStyle = css(rim, 0.88);
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(-7.2, 22.8);
+  c.lineTo(-8.2, 26.8);
+  c.stroke();
+  c.strokeStyle = css(seat, 0.96);
+  c.lineWidth = 2.4;
+  c.beginPath();
+  c.moveTo(-11.4, 27.0);
+  c.lineTo(-5.2, 27.2);
+  c.stroke();
+}
+
 export default {
   id: 'google',
   ticker: 'GOOGL',
@@ -896,6 +1007,25 @@ export default {
       edge: 0.24,
       draw: (o) => drawLoon(o, sunDir),
     });
+
+    /* 3. Iconic Googleplex GBike parked calmly beside the ridge on Earnings Day (clear of Waymo & man) */
+    if (k.a > 0.004 && !(k.night && k.d < 2.8)) {
+      const side = k.x > 1220 ? -1 : 1;
+      const gx = clamp(k.x + side * 86, 130, 1790);
+      k.thing('google-gbike', {
+        w: 64,
+        h: 44,
+        ox: 32,
+        oy: 38,
+        x: gx,
+        mirror: side < 0,
+        alpha: k.a,
+        behind: true,
+        edge: 0.44,
+        key: 'gbike',
+        draw: drawGBike,
+      });
+    }
   },
   sequences: [
     /* Unfolding the map (~22s): he unfolds a crisp paper world map, studies it as a warm glowing pin floats up with a pulsing ring, then folds it away */

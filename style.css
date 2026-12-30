@@ -101,7 +101,8 @@ body {
   justify-content: flex-end;
   align-items: flex-end;
   box-sizing: border-box;
-  height: 45px;
+  min-height: 45px;
+  padding-top: 6px;
   padding-bottom: 11px;
 }
 #special .logo + .logo {
@@ -133,15 +134,11 @@ body {
 #ui > * {
   position: absolute;
 }
-/* rolling numbers */
+/* rolling numbers: only actively rolling digit reels are edge-masked so commas and resting digits stay crisp */
 .odo {
   display: inline-flex;
   line-height: 1.12;
-  padding-bottom: 0.1em;
-  margin-bottom: -0.1em;
   white-space: pre;
-  -webkit-mask-image: linear-gradient(transparent 0.08em, #000 0.24em, #000 0.88em, transparent 1.04em);
-  mask-image: linear-gradient(transparent 0.08em, #000 0.24em, #000 0.88em, transparent 1.04em);
 }
 .odo .d {
   display: block;
@@ -149,13 +146,23 @@ body {
   overflow: hidden;
   transition: width 0.4s;
 }
+.odo .d.roll {
+  -webkit-mask-image: linear-gradient(transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(transparent 0%, #000 12%, #000 88%, transparent 100%);
+}
 .odo .d i {
-  display: block;
+  display: flex;
+  flex-direction: column;
   font-style: normal;
-  white-space: pre;
   text-align: center;
   width: 1em;
   margin-left: calc(50% - 0.5em);
+}
+.odo .d i > span {
+  display: block;
+  flex: none;
+  height: 1.12em;
+  line-height: 1.12em;
 }
 .row {
   display: flex;

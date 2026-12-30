@@ -507,6 +507,22 @@ body.config-page {
   font-weight: 500;
   margin-right: 6px;
 }
+.settings .more-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+.settings .more-label label {
+  font-size: 14px;
+  color: var(--ink-soft, rgba(255, 255, 255, 0.72));
+}
+.settings .more-label input {
+  width: min(220px, 100%);
+  min-height: 36px;
+  padding: 6px 10px;
+}
 .settings .more-actions {
   display: flex;
   flex-wrap: wrap;

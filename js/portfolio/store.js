@@ -15,6 +15,7 @@ export const EMPTY = {
   corrections: { split: {}, paid: {}, price: {}, became: {}, seen: {}, found: {} },
   earnings: {},
   hidden: {},
+  labels: {},
 };
 /** A portfolio stored by any earlier version, with the parts it did not have yet left empty */
 export const complete = (t) =>
@@ -25,6 +26,7 @@ export const complete = (t) =>
         corrections: { ...EMPTY.corrections, ...t.corrections },
         earnings: t.earnings || {},
         hidden: t.hidden || {},
+        labels: t.labels || {},
       }
     : null;
 const local = () => {

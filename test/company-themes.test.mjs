@@ -73,6 +73,24 @@ test('Google theme matches both GOOGL and GOOG ticker classes', () => {
   assert.equal(matchesTheme(byId.amazon, 'AMZN'), true);
 });
 
+test('logo-pack bundles public-domain wordmarks for NVDA, GOOGL, GOOG, and AMZN alongside the original 4', async () => {
+  const { LOGO_PACK } = await import('../js/logo-pack.js');
+  for (const sym of ['SPCX', 'TSLA', 'PLTR', 'ANT', 'NVDA', 'GOOGL', 'GOOG', 'AMZN']) {
+    assert.ok(LOGO_PACK[sym]?.svg, `expected bundled wordmark SVG for ${sym}`);
+    assert.match(LOGO_PACK[sym].licence, /^(public domain|cc0)/i);
+  }
+});
+
+test('portfolio validation accepts custom board labels (e.g. S&P500 for an index ETF) and rejects oversized labels', async () => {
+  const { portfolioFault } = await import('../js/portfolio/validate.js');
+  const { EMPTY, complete } = await import('../js/portfolio/store.js');
+  const good = { ...EMPTY, labels: { IE00B5BMR087: 'S&P500' } };
+  assert.equal(portfolioFault(good), null);
+  assert.deepEqual(complete(good).labels, { IE00B5BMR087: 'S&P500' });
+  assert.equal(portfolioFault({ ...EMPTY, labels: { IE00B5BMR087: 'x'.repeat(30) } }), 'labels');
+  assert.equal(portfolioFault({ ...EMPTY, labels: { IE00B5BMR087: 123 } }), 'labels');
+});
+
 for (const q of themes) {
   test(`${q.id}: colours(t, d) returns valid hex palette for every time of day`, () => {
     for (const t of TIMES) {

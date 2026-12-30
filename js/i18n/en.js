@@ -131,6 +131,7 @@ export default {
   'detail.dividend': 'Dividends',
   'detail.hideOnBoard': 'Hide on board',
   'detail.showOnBoard': 'Show on board',
+  'detail.boardLabel': 'Name on board',
   'detail.setCost': 'Set purchase price',
   'detail.today': 'Today',
   /* trades typed in */

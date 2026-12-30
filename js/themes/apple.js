@@ -614,21 +614,25 @@ export default {
       }
     }
 
-    // 2. Earnings Day minimalist pale-oak Cupertino park bench near the man
+    // 2. Earnings Day minimalist pale-oak Cupertino park bench with a sleek open silver MacBook resting on it
     const sd = k.x > 1340 ? -1 : 1;
     if (k.a > 0.004 && free > 0.004 && !(k.night && k.d < 3.2)) {
       const bx = clamp(k.x + sd * 92, 110, 1810);
+      const macGlow = k.t === 'night' ? 1 : k.t === 'evening' ? 0.85 : 0.48;
       k.thing('apple-bench', {
         w: 72,
-        h: 40,
+        h: 46,
         ox: 36,
-        oy: 34,
+        oy: 40,
         x: bx,
         alpha: k.a * free,
         behind: true,
         edge: 0.42,
-        key: 'oak-bench',
-        draw: drawOakBench,
+        key: 'oak-bench-mac|' + Math.round(macGlow * 4),
+        draw: (o) => {
+          drawOakBench(o);
+          drawMacBook(o.c, o.K, -4 * sd, 16.5, 0.94, macGlow);
+        },
       });
     }
 

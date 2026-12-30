@@ -85,9 +85,14 @@ const isHidden = (x) => !!STATE.hidden?.[x.isin],
 const IDS = new Map(
   identities(RES.now).map((t, i) => [RES.now[i], t]),
 ); /* what each stock goes by everywhere below and in main.js: t */
-const LABELS = apart(RES.now.map((x) => ({ name: x.symbol || x.name, sym: x.sym }))),
+const customLabel = (x) =>
+  String(STATE.labels?.[x.isin] || '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .trim()
+    .slice(0, 24);
+const LABELS = apart(RES.now.map((x) => ({ name: customLabel(x) || x.symbol || x.name, sym: x.sym }))),
   NAMES = apart(
-    RES.now.map((x) => ({ name: x.name, sym: x.sym })),
+    RES.now.map((x) => ({ name: customLabel(x) || x.name, sym: x.sym })),
   ); /* the names on the board. label and long are what is written */
 export const HOLD = BIG.map((x, i) => ({
   label: LABELS[RES.now.indexOf(x)],
@@ -198,7 +203,7 @@ export const FIVE_DAYS =
         return a ? (b / a - 1) * 100 : 0;
       });
 /* all stocks in the portfolio, including the tiny ones: they can only give an earnings day or a visit */
-export const OWNED = RES.now.map((x) => ({ t: IDS.get(x), n: x.name, sym: x.sym }));
+export const OWNED = RES.now.map((x) => ({ t: IDS.get(x), n: customLabel(x) || x.name, sym: x.sym }));
 /* who reports earnings on the trading day? A date you have set yourself always applies. Otherwise Yahoo's, when it is confirmed and not an estimate */
 export const earningsOn = (day, yahoo = {}, kind = '') =>
   IS_EXAMPLE

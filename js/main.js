@@ -2068,6 +2068,7 @@ function stopLoop() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopLoop();
   else {
+    for (const o of odos) if (o.settling?.()) o.set(true);
     if (LIVE) follow();
     startLoop();
   }

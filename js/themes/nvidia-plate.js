@@ -275,6 +275,14 @@ function drawPavilion(c, cfg) {
   c.fillStyle = rgb(0.08, haze, 0.06, 0.92);
   c.fill();
 
+  // Signature razor-clean emerald-jade perimeter light ribbon tucked beneath the cantilevered fascia
+  c.strokeStyle = rgb(0.76, haze * 0.72, 0.96, 0.88);
+  c.lineWidth = 1.6;
+  c.lineCap = 'round';
+  c.beginPath();
+  rGrid[2].forEach((p, idx) => (idx ? c.lineTo(p[0], p[1] + 4.8) : c.moveTo(p[0], p[1] + 4.8)));
+  c.stroke();
+
   // Render interlocking geodesic triangular roof panels + inset glowing triangular skylight tiles!
   for (let r = 0; r < rows; r++) {
     for (let i = 0; i < cols; i++) {

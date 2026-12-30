@@ -107,6 +107,7 @@ export function portfolioFault(t) {
   )
     return 'earnings';
   if (!flat(t.hidden, (v) => typeof v === 'boolean', 2000)) return 'hidden';
+  if (!flat(t.labels, (v) => text(v, 24), 2000)) return 'labels';
   if (!flat(t.mappings, mapping, 500)) return 'mappings';
   for (const k of ['symbols', 'sold'])
     if (t[k] != null && !(Array.isArray(t[k]) && t[k].every((s) => text(s, 40)))) return k;

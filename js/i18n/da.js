@@ -134,6 +134,7 @@ export default {
   'detail.dividend': 'Udbytte',
   'detail.hideOnBoard': 'Skjul på tavlen',
   'detail.showOnBoard': 'Vis på tavlen',
+  'detail.boardLabel': 'Navn på tavlen',
   'detail.setCost': 'Ret købspris',
   'detail.today': 'I dag',
   /* trades typed in */

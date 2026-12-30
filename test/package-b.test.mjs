@@ -44,7 +44,9 @@ test('style.css switches .cols to flex space-between, tightens .odo mask, and pr
   assert.match(priceBlock, /opacity:\s*0\.76;/);
 
   const odoBlock = /\.odo\s*\{[^}]*\}/.exec(css)?.[0] || '';
-  assert.match(odoBlock, /transparent 0\.08em,\s*#000 0\.24em,\s*#000 0\.88em,\s*transparent 1\.04em/);
+  assert.doesNotMatch(odoBlock, /mask-image/, 'static punctuation like commas must not be masked on .odo');
+  const rollBlock = /\.odo\s+\.d\.roll\s*\{[^}]*\}/.exec(css)?.[0] || '';
+  assert.match(rollBlock, /mask-image:\s*linear-gradient\(transparent 0%,\s*#000 12%,\s*#000 88%,\s*transparent 100%\)/);
 
   /* Recent server and TV rules stay intact */
   assert.match(css, /html\[data-server\]\s+main\s*\{[^}]*display:\s*none\s*!important;/);
@@ -81,6 +83,17 @@ test('odo.js uses high damping (>= 0.94), settles smoothly without spring bounce
   assert.equal(odo.ds[0].i.style.willChange, '');
   /* Near-critical damping (0.95) keeps any overshoot negligible (< 0.01 digits) */
   assert.ok(maxP < 5.01, `expected negligible overshoot, peaked at ${maxP}`);
+  assert.equal(odo.settling(), false);
+  /* Percentage reel transform avoids browser line-height drift across scaled screens */
+  assert.match(odo.ds[0].i.style.transform, /translate3d\(0,-45\.4545%,0\)/);
+
+  /* Large dt spikes (e.g. phone/TV frame drops) sub-step stably without oscillating or sticking */
+  val = 9;
+  odo.set(false);
+  for (let i = 0; i < 60; i++) odo.step(0.08, true);
+  assert.equal(odo.ds[0].p, 9);
+  assert.equal(odo.settling(), false);
+  assert.equal(odo.ds[0].i.style.willChange, '');
 });
 
 /* ---- 4. layers.js: weekend shader polish, label opacity, rim contrast, flex weekday cols, safeLayout intact ---- */

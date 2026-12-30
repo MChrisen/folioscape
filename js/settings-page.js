@@ -711,9 +711,11 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       n = 0;
     const f = (t) => {
       const o = odo;
-      o?.step(Math.min(0.04, (t - s) / 1000));
+      if (!o) return;
+      o.step(Math.min(0.04, (t - s) / 1000));
       s = t;
-      if (n++ < 260) rolls = requestAnimationFrame(f);
+      if (o.settling() && n++ < 360) rolls = requestAnimationFrame(f);
+      else if (o.settling()) o.set(true);
     };
     rolls = requestAnimationFrame(f);
   }
@@ -786,8 +788,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       .filter((n, i, l) => l.findIndex((m) => m.date === n.date && m.text === n.text) === i),
       lx = live?.stocks.get(x.isin),
       curPrice = lx?.live ? lx.price : x.price,
-      isHidden = !!draft.hidden?.[x.isin];
-    return `<div class="more"><dl>${[[t('detail.cost'), mask(money, x.cost)], [t('detail.average'), mask(money, x.cost / x.quantity, { digits: x.cost / x.quantity < 10 ? 2 : 0 })], [t('detail.price'), curPrice ? price(curPrice, x.currency) : t('none')], ...(lx?.live ? [[t('detail.today'), `${mask(moneySigned, lx.dayDiff)} (${percent(lx.dayPct)})`]] : []), [t(x.undated ? 'detail.counted' : 'detail.first'), x.first ? short(x.first) : ''], ...(Math.abs(x.realised) >= 1 ? [[t(x.realised < 0 ? 'detail.soldLoss' : 'detail.sold'), mask(moneySigned, x.realised)]] : []), ...(x.dividend >= 1 ? [[t('detail.dividend'), mask(money, x.dividend)]] : []), ...(accounts ? x.atBroker.map((v) => [accountName(v.m), pcs(v.quantity)]) : [])].map(([a, b]) => `<div><dt>${e(a)}</dt><dd>${e(b)}</dd></div>`).join('')}</dl>${n.length ? `<ul>${n.map((n) => `<li><time>${short(n.date)}</time> ${e(n.text)}</li>`).join('')}</ul>` : ''}<p class="more-actions">${cf ? `<button class="text" data-g="look" data-i="${e(cf.id)}">${t('detail.setCost')}</button>` : ''}<button class="text" data-g="newTrade" data-i="${e(x.isin)}">${t('trade.addTo', { name: e(x.name) })}</button><button class="text" data-g="toggleHidden" data-i="${e(x.isin)}" data-f="hide${e(x.isin)}" aria-pressed="${isHidden}">${t(isHidden ? 'detail.showOnBoard' : 'detail.hideOnBoard')}</button></p></div>`;
+      isHidden = !!draft.hidden?.[x.isin],
+      customLbl = draft.labels?.[x.isin] || '',
+      lblId = 'lbl' + x.isin.replace(/\W/g, '');
+    return `<div class="more"><dl>${[[t('detail.cost'), mask(money, x.cost)], [t('detail.average'), mask(money, x.cost / x.quantity, { digits: x.cost / x.quantity < 10 ? 2 : 0 })], [t('detail.price'), curPrice ? price(curPrice, x.currency) : t('none')], ...(lx?.live ? [[t('detail.today'), `${mask(moneySigned, lx.dayDiff)} (${percent(lx.dayPct)})`]] : []), [t(x.undated ? 'detail.counted' : 'detail.first'), x.first ? short(x.first) : ''], ...(Math.abs(x.realised) >= 1 ? [[t(x.realised < 0 ? 'detail.soldLoss' : 'detail.sold'), mask(moneySigned, x.realised)]] : []), ...(x.dividend >= 1 ? [[t('detail.dividend'), mask(money, x.dividend)]] : []), ...(accounts ? x.atBroker.map((v) => [accountName(v.m), pcs(v.quantity)]) : [])].map(([a, b]) => `<div><dt>${e(a)}</dt><dd>${e(b)}</dd></div>`).join('')}</dl>${n.length ? `<ul>${n.map((n) => `<li><time>${short(n.date)}</time> ${e(n.text)}</li>`).join('')}</ul>` : ''}<div class="more-label"><label for="${lblId}">${t('detail.boardLabel')}</label><input id="${lblId}" type="text" maxlength="24" autocomplete="off" spellcheck="false" data-f="${lblId}" data-label="${e(x.isin)}" placeholder="${e(x.symbol || x.name)}" value="${e(customLbl)}">${customLbl ? `<button type="button" class="text" data-g="clearLabel" data-i="${e(x.isin)}">${t('remove')}</button>` : ''}</div><p class="more-actions">${cf ? `<button class="text" data-g="look" data-i="${e(cf.id)}">${t('detail.setCost')}</button>` : ''}<button class="text" data-g="newTrade" data-i="${e(x.isin)}">${t('trade.addTo', { name: e(x.name) })}</button><button class="text" data-g="toggleHidden" data-i="${e(x.isin)}" data-f="hide${e(x.isin)}" aria-pressed="${isHidden}">${t(isHidden ? 'detail.showOnBoard' : 'detail.hideOnBoard')}</button></p></div>`;
   };
 
   function paidCalcText(val, qty, cur, d) {
@@ -1419,6 +1423,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       else draft.hidden[i] = true;
       corrections();
     },
+    clearLabel: (i) => {
+      if (draft.labels?.[i]) delete draft.labels[i];
+      corrections();
+    },
     ok: (i) => {
       draft.corrections.seen[i] = true;
       corrections();
@@ -1677,6 +1685,18 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         draft.earnings[i] = encodeEarning(cur.date, x.target.value);
         corrections();
       }
+      return;
+    }
+    const lblIsin = x.target.dataset?.label;
+    if (lblIsin) {
+      if (!draft.labels) draft.labels = {};
+      const cleaned = String(x.target.value || '')
+        .replace(/[\u0000-\u001f\u007f<>]/g, '')
+        .trim()
+        .slice(0, 24);
+      if (cleaned) draft.labels[lblIsin] = cleaned;
+      else delete draft.labels[lblIsin];
+      corrections();
       return;
     }
     const i = x.target.dataset?.earnings;

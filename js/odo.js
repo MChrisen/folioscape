@@ -1,5 +1,5 @@
 // Numbers that roll like an odometer, with a little spring.
-const STR = '0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0';
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 // narrow digits such as 1 get less space, so the number looks typeset and not lined up
 let W = Array(10).fill(0.6);
 const cx = document.createElement('canvas').getContext('2d');
@@ -32,7 +32,11 @@ export class Odo {
         if (/\d/.test(c)) {
           e.className = 'd';
           const i = document.createElement('i');
-          i.textContent = STR;
+          for (const d of DIGITS) {
+            const row = document.createElement('span');
+            row.textContent = d;
+            i.append(row);
+          }
           e.append(i);
           const o = { i, p: +c, g: 0, w: 0, a: false };
           this.ds.push(o);
@@ -58,41 +62,54 @@ export class Odo {
         if (now) {
           o.p = o.g;
           o.w = 0;
-          if (o.a) {
-            o.i.style.willChange = '';
-            o.a = false;
-          }
+          this.setActive(o, false);
           this.put(o);
         }
       } else if (this.ch[j].textContent !== c) this.ch[j].textContent = c;
     });
     this.v = v;
   }
+  setActive(o, on) {
+    if (o.a === on) return;
+    o.a = on;
+    o.i.style.willChange = on ? 'transform' : '';
+    o.i.parentNode?.classList?.toggle('roll', on);
+  }
+  settling() {
+    return this.ds.some((o) => o.a || o.p !== o.g);
+  }
+  /* percentage of the 11-row reel eliminates browser line-height rounding drift on scaled/mobile screens */
   put(o) {
-    o.i.style.transform = `translateY(${-(((o.p % 10) + 10) % 10) * 1.12}em)`;
+    const slot = ((o.p % 10) + 10) % 10;
+    o.i.style.transform = `translate3d(0,${((-slot * 100) / DIGITS.length).toFixed(4)}%,0)`;
   }
   step(dt, quick) {
-    const L = this.ds.length;
+    const L = this.ds.length,
+      total = Math.min(Math.max(dt || 0, 0), 0.1),
+      steps = Math.max(1, Math.ceil(total / 0.02)),
+      h = total / steps;
     this.ds.forEach((o, j) => {
-      const e = o.g - o.p;
-      if (Math.abs(e) < 0.001 && Math.abs(o.w) < 0.01) {
+      let e = o.g - o.p;
+      if (Math.abs(e) < 0.002 && Math.abs(o.w) < 0.02) {
         if (o.p !== o.g) {
           o.p = o.g;
           this.put(o);
         }
-        if (o.a) {
-          o.i.style.willChange = '';
-          o.a = false;
-        }
+        this.setActive(o, false);
         return;
       }
-      if (!o.a) {
-        o.i.style.willChange = 'transform';
-        o.a = true;
-      }
+      this.setActive(o, true);
       const k = quick ? 420 : 130 * Math.pow(0.62, L - 1 - j) + 5;
-      o.w += (e * k - o.w * 2 * Math.sqrt(k) * 0.95) * dt;
-      o.p += o.w * dt;
+      for (let s = 0; s < steps; s++) {
+        e = o.g - o.p;
+        o.w += (e * k - o.w * 2 * Math.sqrt(k) * 0.95) * h;
+        o.p += o.w * h;
+      }
+      if (Math.abs(o.g - o.p) < 0.002 && Math.abs(o.w) < 0.02) {
+        o.p = o.g;
+        o.w = 0;
+        this.setActive(o, false);
+      }
       this.put(o);
     });
   }

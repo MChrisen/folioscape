@@ -51,7 +51,7 @@ Overnight, pre-market, open and after hours each have their own light. The man w
 
 ### Earnings days change the whole world
 
-When one of your companies reports, the landscape becomes theirs for the day. Four companies have a world of their own.
+When one of your companies reports, the landscape becomes theirs for the day. Eight companies have a world of their own: SpaceX, Tesla, Palantir, Anthropic, Apple, NVIDIA, Alphabet/Google and Amazon.
 
 <img src="docs/images/worlds.webp" width="100%" alt="Mars with a rocket for SpaceX, a green future for Tesla, mountains under surveillance for Palantir and layers of warm paper for Anthropic">
 
@@ -176,6 +176,6 @@ Ideas, bug reports and new themes are welcome. Please keep real trades, account 
 
 Company names and wordmarks belong to their owners. Folioscape is not affiliated with or endorsed by any of them, nor by any broker or by Yahoo. Nothing on the board is investment advice.
 
-The prices in the example are invented, like the portfolio. `js/logo-pack.js` holds four company wordmarks from Wikimedia Commons, where they are listed as public domain. The address of each file is noted there.
+The prices in the example are invented, like the portfolio. `js/logo-pack.js` holds public-domain company wordmarks from Wikimedia Commons, where they are listed as public domain. The address of each file is noted there.
 
 The font is [Albert Sans](https://github.com/usted/Albert-Sans), used under the SIL Open Font License 1.1.
