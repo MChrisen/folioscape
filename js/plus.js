@@ -164,14 +164,17 @@ if(uPNight>.01&&k>.3){/* northern lights: three curtains behind each other, the 
 float zo=mix(smoothstep(.60,.72,uv.y),max(smoothstep(mix(.585,.625,smoothstep(.48,.86,uv.x)),mix(.655,.80,smoothstep(.48,.80,uv.x)),uv.y)*mix(1.,.62*(1.-smoothstep(.0,.16,abs(uv.x-.64)))+smoothstep(.0,.16,abs(uv.x-.64)),uPBank),uPNight*tv),smoothstep(.45,.85,k));
 const vec3 LV=vec3(.2126,.7152,.0722);float ly=dot(c,LV),lu=ly/mix(.42,.40,k),f=inversesqrt(sqrt(1.+lu*lu*lu*lu));
 vec3 hc=mix(mix(uMid,uTop,.35),mix(uMid,uPBetween,.4),smoothstep(.6,1.,k)*uPBank);hc=max(mix(vec3(dot(hc,LV)),hc,1.25),0.);return mix(c,mix(c,hc*(ly/max(dot(hc,LV),.02)),smoothstep(.0,.16,1.-f)*.85*(1.-.8*uPNight))*f,zo*smoothstep(0.,.07,k)*mix(.55,1.,smoothstep(.1,.5,k)));}\n`,
-  coast: `uniform float uMeadow;uniform vec3 uFlowers[8],uLeaf;/* the flower meadow: uFlowers is two colours per soil layer, bottom layer first */
+  coast: `uniform float uMeadow,uPNight,uPLightSea;uniform vec3 uFlowers[8],uLeaf,uPSea,uPBetween,uPUnder;/* the flower meadow: uFlowers is two colours per soil layer, bottom layer first */
 /* on the really big days the land bursts into bloom. Each soil layer, that is each stock, becomes a field in its own colour. It begins around the man and spreads out */
 vec3 meadowLand(vec3 L,vec2 uv,float dp,float yc,float e,vec3 lc){
  float dpx=dp*1080.,st=2.6+.040*dpx,breathe=vn(vec2(uv.x*5.-uT*.21,dp*9.));/* the wind comes in gusts that run across the field */
+ float gust=smoothstep(.38,.82,vn(vec2(uv.x*2.4-uT*(.11+.14*uWind),dp*4.5+uv.x*.9-uT*.025)))*(.35+.65*smoothstep(.15,.85,uWind));
  vec2 p=pl(uv.x+uWind*st*(.00010+.00034*breathe)*sin(uT*1.25+uv.x*41.+dpx*.023),dp);vec4 t=texture(uMeadowPlate,p);
  float X=e*1.778,near=exp(-X*X*(e<0.?1.3:2.4));
  /* in everyday life the meadow is grass and closed buds: blade by blade in the light of the day, clearest where the rim light brushes over the hill */
- {float g=mix(t.g,.16+.34*t.g,t.r)-.30,nd=exp(-dpx*.0065);L*=1.+g*mix(.55,1.25,near*nd)*uVegetation;L+=lc*max(g,0.)*near*nd*.20*uVegetation*(1.-.6*uDown);}
+ {float g=mix(t.g,.16+.34*t.g,t.r)-.30,nd=exp(-dpx*.0065),glw=smoothstep(.05,.55,uGlow);L*=1.+g*mix(.55,1.25,near*nd)*uVegetation;
+  L+=lc*max(g,0.)*near*nd*.20*uVegetation*(1.-.6*uDown)*mix(.25,1.,glw);
+  L+=lc*gust*near*nd*(.045+.075*max(g,0.))*uVegetation*(1.-.7*uDown)*glw;}
  float fj=length(vec2(e*1.05,dp*1.5)),clock=(vn(vec2(uv.x*8.,dp*13.+4.))*.55+vn(vec2(uv.x*27.,dp*37.))*.45-.5);
  /* spring comes before the flowers: on the way towards a big day the grass turns green, first around the man. The light in the blade stays where it is, only the hue changes */
  {float gr=smoothstep(.0,1.3,smoothstep(.36,.94,uUp)*2.7-fj*1.25+clock*.35)*uVegetation;if(gr>.002){vec3 gm=mix(uLeaf,uGlowC*uLeaf*2.6,.35);gm=mix(gm,uLand,.27);float l=dot(L,vec3(.3,.59,.11));L=mix(L,gm*(l/max(dot(gm,vec3(.3,.59,.11)),.02))*mix(1.,.84,gr),gr*.68);}}
@@ -188,6 +191,8 @@ vec3 meadowLand(vec3 L,vec2 uv,float dp,float yc,float e,vec3 lc){
  vec3 green=mix(uLeaf,uLeaf*f*2.2,.30),leaf=green*(.22+1.75*t.g)+mix(uGlowC,green,.4)*pow(t.g,2.2)*.42*(.35+.65*near);
  vec3 bl=f*(.30+1.12*t.g)+(f*.72+uGlowC*.28)*pow(t.g,2.6)*.72*(.45+.55*near);bl=max(mix(vec3(dot(bl,vec3(.3,.59,.11))),bl,1.30),0.);
  vec3 c=mix(leaf,bl,open)*light;
+ /* slow wind waves catch the horizon glow across the meadow */
+ c+=mix(uGlowC,f,.45)*gust*(.035+.065*near)*smoothstep(-.05,.65,s)*(1.-.5*uPNight);
  /* air: at the top the field is far away and lies in the rim light */
  c=mix(c,mix(uGlowC,f,.50),exp(-dpx*.022)*(.10+.44*near));
  return mix(L,c,max(smoothstep(.0,.95,outside),open)*uVegetation);}
@@ -200,7 +205,6 @@ vec3 leaves(vec3 c,vec2 uv){float m=(1.-smoothstep(.50,.44,uv.x)*smoothstep(.585
   float R=mix(.030,.052,b)*(1.+.25*f),l=length(q*vec2(1.,1.5+.5*q.x/R));float k=smoothstep(R*1.15,R*.55,l);int j=2+int(b*5.99);
   c=mix(c,uFlowers[j]*.72+uGlowC*.42,k*m*uMeadow*mix(.55,.95,f*.5));c+=uGlowC*exp(-l0/(R*R*5.))*.10*m*uMeadow*near;}
  return c;}
-uniform float uPNight,uPLightSea;uniform vec3 uPSea,uPBetween,uPUnder;
 float pbx=-9.;vec4 pb;float pb4;vec3 pm;/* fetched once for all five ranges: their soft shape and the colour of the sky just above the crest */
 void softenCrest(float x){pbx=x;pb=vec4(0.);pb4=0.;for(int j=0;j<4;j++){float s=clamp(x+(float(j)-1.5)*.004,.0005,.9995);pb+=P(s,2)*.25;pb4+=P(s,3).x*.25;}pm=texture(uSky,vec2(clamp(x,.001,.999),uH+.152)).rgb;}
 vec3 plusRidge(vec3 c,vec2 uv,float d,float f){if(pbx!=uv.x)softenCrest(uv.x);

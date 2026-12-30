@@ -6,7 +6,9 @@ import { readGuess, remember } from '../portfolio/import.js';
 import { accountName, OWN, NAME_MAX } from '../portfolio/accounts.js';
 import { sheet, esc, options } from './sheet.js';
 const SHOWN = FIELDS.filter((f) => f !== 'account'),
-  WORDS = ['', 'buy', 'sell', 'dividend', 'ignore'];
+  WORDS = ['', 'buy', 'sell', 'dividend', 'ignore'],
+  CORE_NEEDS = ['date', 'type', 'symbol', 'isin', 'name', 'quantity', 'price', 'amount', 'currency'],
+  VALID_WORDS = new Set(['buy', 'sell', 'dividend', 'ignore']);
 /** Resolves to {file, signature, mapping}, or null when it was cancelled */
 export const mappingForm = (root, { guess, name }, { accounts = [] } = {}) =>
   new Promise((done) => {

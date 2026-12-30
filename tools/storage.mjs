@@ -51,6 +51,74 @@ export async function replaceJson(file, previous, data) {
 }
 /** Removes files left over from a write that was cut short */
 export async function tidy(dir) {
-  for (const f of await fs.readdir(dir).catch(() => []))
-    if (/\.\d+-\d+-\d+\.tmp$/.test(f)) await fs.rm(path.join(dir, f), { force: true });
+  for (const sub of ['', 'prices', 'logos']) {
+    const d = sub ? path.join(dir, sub) : dir;
+    for (const f of await fs.readdir(d, { withFileTypes: true }).catch(() => []))
+      if (f.isFile() && /\.(?:tmp|new)$/.test(f.name)) {
+        const at = path.join(d, f.name),
+          made = await fs.stat(at).then(
+            (s) => s.mtimeMs,
+            () => Infinity,
+          );
+        /* a fresh one may belong to a server that is already running and is about to put it in place */
+        if (Date.now() - made > 6e4) await fs.rm(at, { force: true }).catch(() => {});
+      }
+  }
+}
+export const DAY_WRITE_INTERVAL = 5 * 60e3;
+/** Comparable fingerprint of day.json excluding volatile request timestamps */
+export const daySignature = (d) =>
+  d ? JSON.stringify({ day: d.day, stocks: d.stocks, earnings: d.earnings, out: d.out }) : '';
+/** Throttles day.json writes to at most once per interval when the payload actually changes, with immediate write for a brand-new file and force-flush on shutdown */
+export function createDaySaver({
+  file,
+  write = writeJson,
+  now = Date.now,
+  interval = DAY_WRITE_INTERVAL,
+  initial = null,
+  exists = !!initial,
+} = {}) {
+  let hasFile = exists,
+    lastSig = daySignature(initial),
+    lastWrite = exists ? initial?.fetched || 0 : 0,
+    pending = null;
+  const save = async (data, force = false) => {
+    if (!data) return false;
+    const sig = daySignature(data),
+      changed = sig !== lastSig;
+    if (!changed) {
+      pending = null;
+      if (!force && hasFile) return false;
+    } else {
+      pending = data;
+    }
+    const t = now();
+    if (!force && hasFile && Math.abs(t - lastWrite) < interval) return false;
+    const target = pending || data;
+    try {
+      await write(file, target);
+      hasFile = true;
+      lastSig = daySignature(target);
+      lastWrite = now();
+      if (pending === target) pending = null;
+      return true;
+    } catch {
+      /* a full or read-only card must not stop the screens; back off before trying again */
+      lastWrite = now();
+      return false;
+    }
+  };
+  return {
+    save: (data) => save(data, false),
+    flush: () => (pending ? save(pending, true) : Promise.resolve(false)),
+    get dirty() {
+      return pending !== null;
+    },
+    reset() {
+      hasFile = false;
+      lastSig = '';
+      lastWrite = 0;
+      pending = null;
+    },
+  };
 }

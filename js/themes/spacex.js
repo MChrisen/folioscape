@@ -427,6 +427,7 @@ export default {
   onlyPlus: true,
   vegetation: 0,
   withoutClouds: true,
+  guestPlate: true /* the visiting rocket is on the plate too. Other visitors do without theirs */,
   plate: { w: W, h: H, draw: plate },
   colours: (t, d) => step(COLOURS[t], d),
   adapt(u, { a, g, T, d, t, E, dt, to }) {

@@ -2,6 +2,7 @@
 // there when it began, so money paid in or out, and what was bought or sold, never looks like a gain or a loss.
 // A share bought during the week counts from the close of the day it was bought, a share sold until the close of the day it was sold.
 import { tradingDay, followed } from './time.js';
+import { divOn } from './portfolio/prices.js';
 const DAY = 864e5,
   add = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10),
   weekday = (d) => (new Date(d + 'T00:00Z').getUTCDay() + 6) % 7;
@@ -112,8 +113,11 @@ export function weekResult(res, market, today) {
         a = q > 0 ? value(x, add(d, -1)) : null,
         b = a == null ? null : value(x, d);
       if (b == null) continue;
+      const s = market.series(x.sym),
+        div = divOn(s, d),
+        divVal = div ? div * (rateOn(market, s.v, market.base, d) || 0) : 0;
       base += q * a;
-      gain += q * (b - a);
+      gain += q * (b + divVal - a);
     }
     if (base > 0) {
       index *= 1 + gain / base;

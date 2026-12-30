@@ -1,5 +1,7 @@
 // A made-up example that the board shows until you have added your own files. It goes through the same engine as the real files.
 import { fridayOf, weekNr } from './portfolio/prices.js';
+import { setBase } from './currency.js';
+import { parseTickerParam, buildTickerPortfolio } from './demo-tickers.js';
 /* [ISIN, symbol, [[date, number of shares], …]]: minus is a sale. The prices are invented too, see tools/example-prices.mjs */
 const TRADES = [
   [
@@ -79,6 +81,17 @@ const TRADES = [
   ],
 ];
 export function example(market) {
+  const isServer = globalThis.document?.documentElement.dataset.server !== undefined;
+  if (!isServer) {
+    const custom = parseTickerParam(globalThis.location?.search || '');
+    if (custom) {
+      if (custom.currency) {
+        setBase(custom.currency);
+        market.base = custom.currency;
+      }
+      return buildTickerPortfolio(market, custom);
+    }
+  }
   const lines = [];
   let id = 0;
   for (const [isin, sym, h] of TRADES) {

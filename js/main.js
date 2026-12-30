@@ -8,8 +8,11 @@ import {
   PREV,
   WEEKS,
   FIVE_DAYS,
+  PAST_CURVES,
+  setPastCurves,
   OWNED,
   earningsOn,
+  ownEarning,
   isRecord,
   stocksNow,
   LOCAL,
@@ -33,6 +36,8 @@ import {
   span as range,
   pctAt,
   dayPct,
+  worthAt,
+  priceAt,
   F0,
   F1,
   F2,
@@ -50,12 +55,13 @@ import * as feed from './feed.js';
 import { weights, festive, tint, weekTint, STRENGTH, SAMPLE_DATES } from './season.js';
 import { Odo, measure } from './odo.js';
 import * as settings from './settings.js';
-import { unit, moneySigned, rollingStep } from './currency.js';
-import { t as tx, has as hasText, percent, date, lang, LANGUAGES } from './i18n.js';
+import { unit, moneySigned, rollingStep, getBase } from './currency.js';
+import { t as tx, has as hasText, percent, date, lang, locale, LANGUAGES } from './i18n.js';
 import { translatePage } from './translate-page.js';
 import { demoClock, demoYesterday } from './demo-clock.js';
 import * as play from './demo-tour.js';
-import './dim.js';
+import * as dim from './dim.js';
+import { parseTickersText, formatTickerParam, testBrokerFileOffline } from './demo-tickers.js';
 import * as sky from './sky.js';
 import layers from './layers.js';
 import { plus } from './plus.js';
@@ -66,12 +72,13 @@ import { clusters } from './cumulus.js';
 import * as special from './special.js';
 import * as world from './world.js';
 import * as sequence from './sequence.js';
-import { THEMES, OWN, bindPlate, prepare, withGeneral } from './themes/index.js';
+import { THEMES, OWN, matchesTheme, bindPlate, withGeneral, ensureCompiled, prepare } from './themes/index.js';
 import * as general from './themes/general.js';
 import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
 import { vn } from './gl.js';
 import * as wall from './screen.js';
+import { qrSvg } from './qr.js';
 import * as remembered from './memory-view.js';
 import { SERVER } from './portfolio/store.js';
 import { hear } from './server-events.js';
@@ -99,11 +106,15 @@ const boardDate = () =>
         : st.season
           ? '2026-' + SAMPLE_DATES[st.season]
           : DATE || localTime(feed.clock()).date;
-let HT = festive(boardDate()),
-  SEASON = weights(boardDate());
+let seasonDate = boardDate(),
+  HT = festive(seasonDate),
+  SEASON = weights(seasonDate);
 const seasonNow = () => {
-  HT = festive(boardDate());
-  SEASON = weights(boardDate());
+  const b = boardDate();
+  if (b === seasonDate) return;
+  seasonDate = b;
+  HT = festive(b);
+  SEASON = weights(b);
 };
 /* ---- state ---- */
 const EVERY_FRAME = new URLSearchParams(location.search).get('hz') === '60';
@@ -116,6 +127,7 @@ let fast = false,
   cross = 0,
   now = tOf(TIMES.day[0]),
   bell = 0,
+  closeBreath = 0,
   snap = true,
   odos = [],
   raf = 0;
@@ -194,23 +206,46 @@ const DAY_T = new Float32Array(N * 6),
   CREST = new Float32Array(5),
   CONTRIBUTION = new Float32Array(8);
 {
-  // the five preceding trading days: the same kind of curve as today, but finished
-  const END = FIVE_DAYS,
-    r = (k) => rng(k * 97 + 13); /* the results of the days in percent, oldest first */
+  // the five preceding trading days: initialized from PAST_CURVES (FX + ex-div aware endpoints, upgraded to archived intraday curves when available)
   for (let k = 0; k < 5; k++) {
-    const q = r(k),
-      w = [0];
-    for (let i = 1; i < N; i++) w.push(w[i - 1] + (q() + q() - 1) * 0.27);
-    for (let i = 0; i < N; i++) DAY_T[k * N + i] = w[i] + ((END[k] - w[N - 1]) * i) / (N - 1);
-    CREST[k] = END[k] > 0 ? 1 : 0;
+    const c = PAST_CURVES[k];
+    for (let i = 0; i < N; i++) DAY_T[k * N + i] = c[i];
+    CREST[k] = clamp(c[N - 1] / 3);
   }
+}
+let dayVer = 0,
+  dayUploaded = false,
+  pastKey = '';
+function applyPastCurves(saved) {
+  const key = saved.map((c) => c?.day).join('|');
+  if (key === pastKey) return;
+  pastKey = key;
+  setPastCurves(saved);
+  for (let row = 0; row < 5; row++) {
+    const c = PAST_CURVES[row];
+    DAY_T.set(c, row * N);
+    CREST[row] = clamp(c[N - 1] / 3);
+  }
+  dayUploaded = false;
+  upDay();
 }
 const upDay = () => {
   const k = Math.round(tOf(hour()) * (N - 1)),
-    v = dayPct(hour());
-  const L = day.land || day.port;
-  for (let i = 0; i < N; i++) DAY_T[5 * N + i] = i < k ? L[i] : v;
+    v = dayPct(hour()),
+    L = day.land || day.port;
+  let changed = !dayUploaded;
+  for (let i = 0; i < N; i++) {
+    const nv = i < k ? L[i] : v;
+    if (DAY_T[5 * N + i] !== nv) {
+      DAY_T[5 * N + i] = nv;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
   setTex(DAY_T);
+  dayUploaded = true;
+  dayVer++;
+  return true;
 };
 /* ---- numbers ---- */
 const STEP = rollingStep(Math.max(at(WEEKS - 1).total, at(WEEKS - 1).cost)),
@@ -218,7 +253,7 @@ const STEP = rollingStep(Math.max(at(WEEKS - 1).total, at(WEEKS - 1).cost)),
   W = () => at(week),
   wk = () => st.view === 'weekend';
 export const GET = {
-  total: [() => (wk() ? rnd(W().total) : PREV * (1 + dayPct(hour()) / 100)), F0],
+  total: [() => (wk() ? rnd(W().total) : worthAt(hour())), F0],
   chg: [
     () => (wk() ? rnd(W().total - W().cost) : (PREV * dayPct(hour())) / 100),
     (x) => (unit().before ? moneySigned(x) : S0(x)),
@@ -229,7 +264,7 @@ export const GET = {
   ],
 };
 HOLD.forEach((h, i) => {
-  GET['p' + i] = [() => h.prev * (1 + pctAt(i, hour()) / 100), FP(h.dec)];
+  GET['p' + i] = [() => priceAt(i, hour()), FP(h.dec)];
   GET['c' + i] = [() => pctAt(i, hour()), (v) => (Math.abs(v) >= 9.995 ? S1 : S2)(v)];
   GET['v' + i] = [() => W().v[i], F0];
   GET['g' + i] = [() => (W().c[i] ? (W().v[i] / W().c[i] - 1) * 100 : 0), S0];
@@ -265,16 +300,32 @@ if (OTHERS) {
 /* helpers for the text of the suggestions */
 export const O = (k) => `<span data-o="${k}"></span>`,
   TRI = (k) => `<b class="tri" data-s="${k}"></b>`;
-/* if the prices are old, it says how old they are */
+/* if the prices are old, it says how old they are; from an earlier calendar day it includes the weekday */
 const staleText = () => (NH && WAITING ? tx('prices.wait') : oldText());
-const oldText = () =>
-  NH &&
-  current.trade &&
-  feed.age() > (current.session === 'night' || (followed() && current.session !== 'day') ? 18e5 : 9e5)
-    ? feed.latest()?.fetched
-      ? tx('prices.at', { time: localTime(feed.latest().fetched).clock })
-      : tx('prices.wait')
-    : '';
+const oldText = () => {
+  if (
+    !NH ||
+    !current.trade ||
+    feed.age() <= (current.session === 'night' || (followed() && current.session !== 'day') ? 18e5 : 9e5)
+  )
+    return '';
+  const ts = feed.latest()?.fetched ?? feed.latest()?.time;
+  if (!ts) return tx('prices.wait');
+  const at = localTime(ts),
+    nowLocal = localTime(feed.clock());
+  if (at.date !== nowLocal.date) {
+    const tz = settings.get().timeZone,
+      dayName = new Intl.DateTimeFormat(locale(), { weekday: 'long', ...(tz ? { timeZone: tz } : {}) }).format(
+        new Date(ts),
+      );
+    return tx('prices.dayAt', { day: dayName, time: at.clock });
+  }
+  return tx('prices.at', { time: at.clock });
+};
+const syncStaleOpacity = () => {
+  const e = $('clockX');
+  if (e) e.style.opacity = LIVE && staleText() ? '0.72' : '';
+};
 export const clockText = () =>
   LIVE
     ? { time: current.clock, name: current.name, next: staleText() || current.next }
@@ -305,6 +356,7 @@ function paint(wait = 0) {
   stage.style.setProperty('--wait', wait + 'ms');
   sv.innerHTML = '';
   ui.innerHTML = wk() ? d.weekendHtml(ctx()) : d.weekdayHtml(ctx());
+  syncStaleOpacity();
   measure(FONT);
   odos = [...ui.querySelectorAll('[data-o]')].map((e) => new Odo(e, ...GET[e.dataset.o]));
   signs();
@@ -338,7 +390,7 @@ function press() {
 /* themes and guests. THEME_ON: strength of the theme 0-1, VISITOR_ON: of the guest. A new theme waits until the old one has faded away. There can be several guests at a time */
 const THEME_ON = THEMES.map(() => 0),
   VISITOR_ON = THEMES.map(() => 0),
-  themeNr = (t) => THEMES.findIndex((q) => q.ticker === t);
+  themeNr = (t) => THEMES.findIndex((q) => matchesTheme(q, t));
 /* what a stock without its own theme does: the server knows, a small table helps when there is no server. Its two slots are shared out here */
 const kindOf = (t) =>
     DEMO(t) ||
@@ -347,7 +399,7 @@ const kindOf = (t) =>
     'neutral',
   shareSlots = () =>
     general.assign(
-      [todays.theme, ...todays.shown].filter((t) => t && !OWN.some((q) => q.ticker === t)),
+      [todays.theme, ...todays.shown].filter((t) => t && !OWN.some((q) => matchesTheme(q, t))),
       kindOf,
       (n) => {
         const i = THEMES.indexOf(general.SLOTS[n]);
@@ -368,7 +420,7 @@ const nightChoice = (l) =>
   LIVE
     ? l
     : l.map((a) => {
-        const q = THEMES.find((t) => t.ticker === a.t);
+        const q = THEMES.find((t) => matchesTheme(t, a.t));
         return !q || !chosen().includes('visit-' + q.id)
           ? a
           : !night()
@@ -381,7 +433,24 @@ function find() {
     return;
   }
   stocks = nightChoice(stocksNow(hour(), night()));
-  if (!LIVE) stocks.push(...demoStocks(chosen(), st.result, night()));
+  if (!LIVE) {
+    stocks.push(...demoStocks(chosen(), st.result, night()));
+    for (const q of THEMES) {
+      if (q.general || stocks.some((a) => matchesTheme(q, a.t))) continue;
+      if (chosen().includes(q.id))
+        stocks.push({ t: q.ticker, n: q.name, pct: st.result, good: false, yesterday: false });
+      else if (chosen().includes('visit-' + q.id))
+        stocks.push({
+          t: q.ticker,
+          n: q.name,
+          pct: VISIT_RESULTS['visit-' + q.id] || 6.0,
+          good: true,
+          yesterday: night(),
+        });
+      else if (chosen().includes('after-' + q.id))
+        stocks.push({ t: q.ticker, n: q.name, pct: st.result, good: false, yesterday: false });
+    }
+  }
   todays = who({
     before: snap ? null : todays,
     stocks,
@@ -414,10 +483,14 @@ function themeStep(dt) {
     .filter((t) => themeNr(t) >= 0)
     .filter((t) => pctOf(t) >= 0 || !THEMES[themeNr(t)].onlyPlus || todays.earnings.includes(t))
     .map(themeNr); /* a rocket does not lift off because the stock fell after the earnings */
+  /* nobody comes on before the shaders are ready for them. Until then the day goes on as it was */
+  if (ensureCompiled([tNow, ...g]) && gl) snap ? sky.build() : sky.buildSoon();
+  const ready = !gl || sky.built();
   for (let i = 0; i < THEMES.length; i++) {
-    const themeGoal =
-        i === tNow && (snap || (THEME_ON.every((x, j) => j === i || x < 0.02) && VISITOR_ON[i] < 0.02)) ? 1 : 0,
-      visitorGoal = g.includes(i) && (snap || THEME_ON[i] < 0.02) ? 1 : 0;
+    const may = snap || ready || THEME_ON[i] + VISITOR_ON[i] > 0,
+      themeGoal =
+        may && i === tNow && (snap || (THEME_ON.every((x, j) => j === i || x < 0.02) && VISITOR_ON[i] < 0.02)) ? 1 : 0,
+      visitorGoal = may && g.includes(i) && (snap || THEME_ON[i] < 0.02) ? 1 : 0;
     THEME_ON[i] = snap ? themeGoal : clamp(THEME_ON[i] + clamp(themeGoal - THEME_ON[i], -dt / 2.2, dt / 2.6));
     VISITOR_ON[i] = snap ? visitorGoal : clamp(VISITOR_ON[i] + clamp(visitorGoal - VISITOR_ON[i], -dt / 2.2, dt / 2.6));
   }
@@ -425,7 +498,8 @@ function themeStep(dt) {
 }
 let findT = -9;
 const soften = (x) => smooth(0, 1, x),
-  pctOf = (t) => stocks.find((a) => a.t === t)?.pct ?? 0;
+  pctOf = (t) => stocks.find((a) => a.t === t)?.pct ?? 0,
+  pctOfTheme = (q) => stocks.find((a) => matchesTheme(q, a.t))?.pct ?? 0;
 /* everything the drawing needs */
 const ctx = () => ({
   st,
@@ -457,23 +531,69 @@ const ctx = () => ({
 });
 const asRgb = (c) => (typeof c === 'string' ? hex(c) : c);
 /* the colours of the hour: by the day's result, and in the weekend by the result since purchase */
-const hourColours = (base) => {
-  const clear = mood(base, pctNow, st.time);
-  return wk() ? greyer(clear, mood(base, -2, st.time), weekendGrey(at(WEEKS - 1)), blend) : clear;
+const hourColours = (base, time = st.time) => {
+  const clear = mood(base, pctNow, time);
+  return wk() ? greyer(clear, mood(base, -2, time), weekendGrey(at(WEEKS - 1)), blend) : clear;
+};
+/* smooth daylight progression in live weekday mode over the final 45-75 minutes before each session change; demo anchors and ?shot remain pure */
+function daylightMix() {
+  if (!LIVE || !current.trade || wk() || !current.t) return null;
+  const h = hour(),
+    atH = (ms) => 3 + (ms - current.t.start) / 36e5,
+    hPre = atH(current.t.pre),
+    hOpen = atH(current.t.open),
+    hClose = atH(current.t.close),
+    hEnd = atH(current.t.end);
+  if (st.time === 'night') {
+    const w = Math.min(0.92, Math.max(0.25, (hPre - 3) * 0.35)),
+      f = smooth(hPre - w, hPre, h) * 0.72;
+    return f > 0.002 ? { to: 'morning', f } : null;
+  }
+  if (st.time === 'morning') {
+    const w = Math.min(0.75, Math.max(0.25, (hOpen - hPre) * 0.45)),
+      f = smooth(hOpen - w, hOpen, h) * 0.55;
+    return f > 0.002 ? { to: 'day', f } : null;
+  }
+  if (st.time === 'day') {
+    const w = Math.min(1.25, Math.max(0.35, (hClose - hOpen) * 0.35)),
+      f = smooth(hClose - w, hClose, h) * 0.88;
+    return f > 0.002 ? { to: 'evening', f } : null;
+  }
+  if (st.time === 'evening') {
+    const w = Math.min(1, Math.max(0.3, (hEnd - hClose) * 0.35)),
+      f = smooth(hEnd - w, hEnd, h) * 0.55;
+    return f > 0.002 ? { to: 'night', f } : null;
+  }
+  return null;
+}
+const blendPalette = (a, b, f) => {
+  const r = { ...a };
+  for (const k of ['sky', 'glow', 'g', 'lit', 'dark', 'star', 'spark', 'land', 'far', 'mist'])
+    if (a[k] !== undefined && b[k] !== undefined) r[k] = blend(a[k], b[k], f);
+  return r;
 };
 function uniforms(dt) {
   pctNow = wk() ? 0 : dayPct(hour());
   const b = PALETTES[st.time],
     te = THEMES[tNow],
-    t0 = () => tint(hourColours(b), SEASON, st.time, blend),
-    t = te?.colours ? { ...mood(b, pctNow, st.time), ...te.colours(st.time, pctNow) } : te?.tone ? te.tone(t0()) : t0(),
+    dl = daylightMix(),
+    tinted = (time) => tint(hourColours(PALETTES[time], time), SEASON, time, blend),
+    t0 = () => (dl ? blendPalette(tinted(st.time), tinted(dl.to), dl.f) : tinted(st.time)),
+    themePalette = (time) => ({ ...mood(PALETTES[time], pctNow, time), ...te.colours(time, pctNow) }),
+    t = te?.colours
+      ? dl
+        ? blendPalette(themePalette(st.time), themePalette(dl.to), dl.f)
+        : themePalette(st.time)
+      : te?.tone
+        ? te.tone(t0())
+        : t0(),
     up = clamp(pctNow / 5),
     dn = clamp(-pctNow / 5),
     U = E('up', up, dt, 1.4)[0],
     V = E('dn', dn, dt, 1.4)[0];
   const u = {
     uSeason: E('season', SEASON, dt, 1),
-    uSeasonStrength: E('seasonS', STRENGTH[st.time], dt)[0],
+    uSeasonStrength: E('seasonS', dl ? mix(STRENGTH[st.time], STRENGTH[dl.to], dl.f) : STRENGTH[st.time], dt)[0],
     uTheme: THEME_ON.length ? THEME_ON.map(soften) : [0],
     uVisitor: VISITOR_ON.length ? VISITOR_ON.map(soften) : [0],
     uThemeSum: Math.max(0, ...THEME_ON, ...VISITOR_ON),
@@ -513,7 +633,7 @@ function uniforms(dt) {
         T,
         dt,
         d: pctNow,
-        pct: pctOf(q.ticker),
+        pct: pctOfTheme(q),
         t: st.time,
         E,
         to: todays.visitors.length > 1,
@@ -631,6 +751,8 @@ const underfoot = (x) => {
 /* the edges of the soil layers: i 0 is the bottom one. The answer is the screen's y in pixels */
 const CUT = [0];
 SHARE.forEach((s) => CUT.push(CUT.at(-1) + s));
+const PROFILE_CUT = CUT.slice();
+while (PROFILE_CUT.length < 9) PROFILE_CUT.push(2);
 const groundY = (x) => 1080 * (1 - HOR - coast(clamp(x / 1920))),
   layerY = (x, i) => {
     const X = x / 1920,
@@ -640,9 +762,24 @@ const groundY = (x) => 1080 * (1 - HOR - coast(clamp(x / 1920))),
   };
 /* special days. st.special is the demo's choice: on the real screen record, earnings and month come from data and calendar */
 /* guest days in the demo: the stock is lifted on its own */
-const VISIT_RESULTS = { 'visit-spacex': 6.4, 'visit-tesla': 5.8, 'visit-palantir': 6.1, 'visit-anthropic': 7.2 };
+const VISIT_RESULTS = {
+  'visit-spacex': 6.4,
+  'visit-tesla': 5.8,
+  'visit-palantir': 6.1,
+  'visit-anthropic': 7.2,
+  'visit-apple': 5.6,
+  'visit-nvidia': 6.8,
+  'visit-google': 5.9,
+  'visit-amazon': 6.2,
+};
 const FORM = { rainbow: 'turned', fog: 'quiet' },
-  room = (id) => HOLD.findIndex((h) => h.t === THEMES.find((t) => t.id === id)?.ticker);
+  room = (id) =>
+    HOLD.findIndex((h) =>
+      matchesTheme(
+        THEMES.find((t) => t.id === id),
+        h.t,
+      ),
+    );
 /* the curve of the day: the real one when the board is live, otherwise a simulated one. If the server's numbers are from an earlier day, everything stands still at the latest prices */
 const setCurve = () => {
   if (LIVE && current.trade) {
@@ -650,6 +787,7 @@ const setCurve = () => {
     /* no prices yet: level ground, never an invented day */ if (D.day !== current.day)
       D = {
         ...D,
+        day: current.day /* otherwise yesterday's trades would count once more */,
         stocks: Object.fromEntries(
           Object.entries(D.stocks).map(([k, a]) => [k, { close: a.price, price: a.price, p: [] }]),
         ),
@@ -674,6 +812,23 @@ let specialNow = '',
   ruleNow = ''; /* ruleNow: the day's own element, also while a theme or a guest has the board */
 /* what is worth knowing on a quite ordinary day: the morning after, how yesterday went, and that there are earnings tomorrow */
 /* in this order: what is about to happen, how it closed, why the sign is another, a best day or a streak, and at night how yesterday went */
+function dominantForeignCurrency() {
+  const base = getBase(),
+    totals = new Map();
+  for (const h of HOLD) {
+    if (h.v && h.v !== base && h.value > 0) totals.set(h.v, (totals.get(h.v) || 0) + h.value);
+  }
+  let best = null,
+    bestVal = 0;
+  for (const [cur, val] of totals) {
+    if (val > bestVal) {
+      best = cur;
+      bestVal = val;
+    }
+  }
+  const cur = best || (FOREIGN.length === 1 ? FOREIGN[0] : null);
+  return cur && hasText('effect.' + cur) ? cur : 'any';
+}
 function quietRow() {
   const own = () => remembered.quietLine(LIVE, pctNow);
   if (night()) {
@@ -692,22 +847,29 @@ function quietRow() {
     if (Math.abs(c - pctNow) >= 0.05)
       /* otherwise it is the big number once more */ return tx('row.closed', { percent: P1(c) });
   }
-  if (
-    LIVE &&
-    LOCAL !== null &&
-    Math.sign(LOCAL) !== Math.sign(pctNow) &&
-    Math.min(Math.abs(LOCAL), Math.abs(pctNow)) > 0.1
-  )
-    return tx('row.currency', {
-      currency: tx('effect.' + (FOREIGN.length === 1 && hasText('effect.' + FOREIGN[0]) ? FOREIGN[0] : 'any')),
-      percent: P1(pctNow - LOCAL),
-    });
+  if (LIVE && LOCAL !== null) {
+    const fxDiff = pctNow - LOCAL,
+      flipped = Math.sign(LOCAL) !== Math.sign(pctNow) && Math.min(Math.abs(LOCAL), Math.abs(pctNow)) > 0.1,
+      strong = Math.abs(fxDiff) >= 0.75;
+    if (flipped || strong)
+      return tx('row.currency', {
+        currency: tx('effect.' + dominantForeignCurrency()),
+        percent: P1(fxDiff),
+      });
+  }
   return own();
 }
 function nextDate(d) {
   return new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
 }
-const nameOf = (t) => OWNED.find((e) => e.t === t)?.n || stocks.find((a) => a.t === t)?.n || t;
+/* under the clock the company is enough: Alphabet, not Alphabet A */
+const nameOf = (t) =>
+  (
+    OWNED.find((e) => e.t === t)?.n ||
+    stocks.find((a) => a.t === t)?.n ||
+    OWN.find((q) => matchesTheme(q, t))?.name ||
+    t
+  ).replace(/(?<=\S{3}) [A-C]$/, '');
 /* the hour the exchange closes, on the board's day */
 const closing = () => (LIVE && current.trade ? 3 + (current.t.close - current.t.start) / 36e5 : 22);
 /* how far today's reports are, and what the price has done since the close */
@@ -717,7 +879,7 @@ const reports = {
   status: (t) =>
     LIVE
       ? reportStatus({
-          entry: yahoo()[symOf(t)],
+          entry: ownEarning(t, current.day) || yahoo()[symOf(t)],
           out: cameOut(t),
           day: current.day,
           now: feed.clock(),
@@ -796,7 +958,7 @@ function specialDay(dt) {
       live: LIVE,
       path: day.port,
       k: Math.floor(tOf(h) * (N - 1)),
-      base: PREV,
+      base: worthAt(h) / (1 + pctNow / 100) /* what is owned now. Money from a sale does not make a milestone */,
       pct: pctNow,
       today: current.day,
       demo: chosen().includes('milestone'),
@@ -846,6 +1008,8 @@ function specialDay(dt) {
 }
 /* how much of our own landscape there is: an earnings day is another place */
 const own = () => 1 - soften(Math.max(0, ...THEME_ON));
+let profVer = -1,
+  profForest = NaN;
 function render(dt) {
   themeStep(dt);
   remembered.update({
@@ -887,56 +1051,73 @@ function render(dt) {
     bell += dt / 6;
     if (bell > 1) bell = 0;
   }
+  if (closeBreath > 0) {
+    closeBreath += dt / 8;
+    if (closeBreath > 1) closeBreath = 0;
+  }
   E('wind', wk() ? 0.22 : 0.22 + 0.95 * u.uDown * u.uDown + 0.12 * u.uUp, dt);
   const horizon = HOR + ((d.weekendHorizon ?? HOR) - HOR) * k;
-  let cut = [0];
-  SHARE.forEach((s) => cut.push(cut.at(-1) + s));
-  while (cut.length < 9) cut.push(2);
-  gl.disable(gl.BLEND);
-  if (k < 1) sky.drawProfile({ ...u, uCut: cut });
-  sky.drawSky({
-    ...u,
-    uH: horizon,
-    uCumulusFade:
-      (1 - smooth(0, 0.1, k)) /* the weekend's sky is this one, slightly displaced: a cloud would be seen twice */ *
-      (1 -
-        THEMES.reduce(
-          (s, q, i) => (q.withoutClouds ? Math.max(s, smooth(0, 0.38, THEME_ON[i])) : s),
-          0,
-        )) /* the cloud plates are recalculated slowly, so they are faded out here before the theme's own landscape emerges */,
-    atOnce: snap,
-    tempo: fast || EVERY_FRAME ? 1 : 2,
-    cumulus: clouds(u),
-  });
-  if (k > 0) {
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    d.weekendDraw(ctx(), { ...u, uH: horizon }, 1, dt);
-  }
-  if (k < 1) {
-    /* the coast is on top and is faded out as one surface, so you never see things through each other */
-    gl[k > 0 ? 'enable' : 'disable'](gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    sky.drawCoast({
+  if (gl) {
+    gl.disable(gl.BLEND);
+    if (k < 1) {
+      const forest = u.uForest ?? 1;
+      if (profVer !== dayVer || Math.abs(forest - profForest) > 1e-4) {
+        sky.drawProfile({ uCut: PROFILE_CUT, uForest: forest });
+        profVer = dayVer;
+        profForest = forest;
+      }
+    }
+    sky.drawSky({
       ...u,
       uH: horizon,
-      uNow: NX(),
-      uDrop: k * 0.5,
-      uBell: bell,
-      uSunk: E('sunk', smooth(0.02, -0.7, pctNow), dt, 2),
-      uStrata: d.strata ? 1 : 0,
-      uCut: cut,
-      uFade: 1 - k,
-      uMan: [MX(), ground(MX())],
-      uWind: P.wind[0],
+      uCumulusFade:
+        (1 - smooth(0, 0.1, k)) /* the weekend's sky is this one, slightly displaced: a cloud would be seen twice */ *
+        (1 -
+          THEMES.reduce(
+            (s, q, i) => (q.withoutClouds ? Math.max(s, smooth(0, 0.38, THEME_ON[i])) : s),
+            0,
+          )) /* the cloud plates are recalculated slowly, so they are faded out here before the theme's own landscape emerges */,
+      atOnce: snap,
+      sync: !st.run,
+      tempo: fast || EVERY_FRAME ? 1 : 2,
+      cumulus: clouds(u),
     });
-    d.weekdayDraw?.(ctx(), u, 1 - k, { horizon, drop: k * 0.5, now });
-    remembered.drawGrove({ ...u, uH: horizon }, (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5), (1 - k) * own(), {
-      x: campX,
-      on: camped,
-    });
+    if (k > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      d.weekendDraw(ctx(), { ...u, uH: horizon }, 1, dt);
+    }
+    if (k < 1) {
+      /* the coast is on top and is faded out as one surface, so you never see things through each other */
+      gl[k > 0 ? 'enable' : 'disable'](gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      sky.drawCoast({
+        ...u,
+        uH: horizon,
+        uNow: NX(),
+        uDrop: k * 0.5,
+        uBell: bell,
+        uClose: closeBreath,
+        uSunk: E('sunk', smooth(0.02, -0.7, pctNow), dt, 2),
+        uStrata: d.strata ? 1 : 0,
+        uCut: PROFILE_CUT,
+        uFade: 1 - k,
+        uMan: [MX(), ground(MX())],
+        uWind: P.wind[0],
+      });
+      d.weekdayDraw?.(ctx(), u, 1 - k, { horizon, drop: k * 0.5, now });
+      remembered.drawGrove(
+        { ...u, uH: horizon },
+        (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5),
+        (1 - k) * own(),
+        {
+          x: campX,
+          on: camped,
+        },
+      );
+    }
+    gl.disable(gl.BLEND);
   }
-  gl.disable(gl.BLEND);
   /* the man: on weekdays at right now, at the weekend out on the edge of today */
   {
     const we = k >= 0.5,
@@ -960,11 +1141,14 @@ function render(dt) {
       hor: P.hor,
       top: P.top,
       glow: P.glow,
+      glowLevel: P.g[0],
+      sunX: (u.uSun?.[0] ?? nx) * 1920,
       light: P.g[0] * (we ? 0.5 : 1),
       fade: Math.abs(2 * k - 1),
       atOnce: snap,
       santa: HT.december,
       snow: HT.snow,
+      snowCover: we ? 0 : (P.season?.[0] ?? SEASON[0]) * (1 - smooth(0.35, 0.8, P.up?.[0] ?? 0)),
       summer: SEASON[2],
       christmas: HT.christmas,
       growing: !!grow,
@@ -1008,12 +1192,14 @@ function extra(we, k, dt) {
       visitor: THEMES.filter((_, i) => VISITOR_ON[i] > 0.02)
         .map((t) => t.id)
         .join(),
-      christmas: HT.snow || HT.december,
+      christmas: HT.christmas || HT.december,
       december: HT.december,
+      snow: HT.snow,
       B: 1920,
     };
+  const wet = smooth(0.27, 0.5, P.dn?.[0] ?? 0) * (1 - (P.sa?.[3] ?? (HT.snow ? 1 : 0)));
   const K = man.palette(
-    { hor: P.hor, top: P.top, land, glow: P.glow, wind: s.wind, santa: HT.december, summer: SEASON[2] },
+    { hor: P.hor, top: P.top, land, glow: P.glow, wind: s.wind, santa: HT.december, summer: SEASON[2], wet },
     0,
   );
   world.start({
@@ -1023,10 +1209,11 @@ function extra(we, k, dt) {
     K,
     wind: s.wind,
     glow: P.glow,
-    strength: clamp(P.g[0] * 0.75, 0.12, 1),
+    strength: clamp(P.g[0] * 0.75, 0.05, 1) * mix(0.22, 1, smooth(0.05, 0.55, P.g[0])),
     atOnce: snap,
     fade: (1 - k) * (k < 0.5 ? 1 : 0),
-    lightKey: [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join(''),
+    lightKey:
+      [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join('') + '|' + Math.round(wet * 10),
   });
   let act = null;
   remembered.measure(groundY);
@@ -1049,7 +1236,7 @@ function extra(we, k, dt) {
       const a = soften(THEME_ON[i]),
         g = soften(VISITOR_ON[i]);
       if (a + g > 0.004)
-        q.draw?.({ ...s, a, g, pct: pctOf(q.ticker), dt, K, V: man.V, thing: world.thing, act, atOnce: snap });
+        q.draw?.({ ...s, a, g, pct: pctOfTheme(q), dt, K, V: man.V, thing: world.thing, act, atOnce: snap });
     });
   }
   world.end(); /* if an act begins or ends abruptly, he cross-fades instead of jumping */
@@ -1063,9 +1250,42 @@ function extra(we, k, dt) {
 }
 /* ---- controls ---- */
 /* a button switches the board to test numbers. After ten minutes without a press it is back at right now */
-let back = 0;
+let back = 0,
+  weekendPreview = false,
+  weekendPreviewTimer = 0;
+function clearWeekendPreview() {
+  clearTimeout(weekendPreviewTimer);
+  weekendPreviewTimer = 0;
+  weekendPreview = false;
+}
+function showWeekendPreview(minutes = 5) {
+  const mins = typeof minutes === 'number' && Number.isFinite(minutes) ? minutes : 5;
+  clearTimeout(weekendPreviewTimer);
+  weekendPreviewTimer = 0;
+  if (mins <= 0) {
+    if (!weekendPreview) return;
+    weekendPreview = false;
+    if (LIVE) follow();
+    return;
+  }
+  if (!LIVE || !current.trade || !NH) return;
+  const ms = Math.max(1000, Math.min(60, mins) * 60e3);
+  weekendPreview = true;
+  weekendPreviewTimer = setTimeout(() => {
+    clearWeekendPreview();
+    if (LIVE) follow();
+  }, ms);
+  if (st.view !== 'weekend') {
+    follow();
+    if (st.run) grow = { t: -0.5, d: 8, slow: true };
+  } else if (st.run && !grow) {
+    grow = { t: 0, d: 12, slow: true };
+    paint();
+  }
+}
 const canLive = () => !!feed.latest() || (SERVER && !EXAMPLE);
 function go(o) {
+  clearWeekendPreview();
   if (LIVE) {
     LIVE = false;
     if (!('time' in o)) o = { time: 'day', ...o };
@@ -1084,12 +1304,15 @@ function go(o) {
     (o.time && o.time !== was.time) ||
     (o.view && o.view !== was.view) ||
     ('special' in o && o.special !== was.special)
-  )
+  ) {
     sequence.stop();
+    closeBreath = 0;
+  }
   findT = -9;
   if (o.time && o.time !== was.time && was.time === 'morning' && o.time === 'day' && st.view === 'weekday' && st.run)
     bell = 0.001;
   if (o.time || o.view || 'result' in o || 'special' in o || 'season' in o) {
+    invalidateCurve();
     setCurve();
     upDay();
   }
@@ -1112,6 +1335,7 @@ function go(o) {
 /* right now: clock, prices, season and special days are the real ones */
 function live() {
   if (!canLive()) return;
+  clearWeekendPreview();
   clearTimeout(back);
   endTour();
   played = null;
@@ -1131,13 +1355,40 @@ function writeClock() {
     const e = $(i);
     if (e && e.textContent !== c[k]) e.textContent = c[k];
   }
+  syncStaleOpacity();
 }
 /* follows the clock and the latest prices. When it becomes a new trading day, the whole board is fetched again, so the history is new too */
 let firstDay = '',
   lastClock = 0,
-  newPrices = false;
+  newPrices = false,
+  lastSnap = undefined,
+  lastCurveDay = '',
+  lastCurveK = -1,
+  lastCurveTrade = null,
+  lastUpK = -1,
+  lastDrift = '';
+const invalidateCurve = () => {
+  lastSnap = undefined;
+  lastCurveTrade = null;
+  lastUpK = -1;
+};
 /* prices the page did not have when it was drawn: the first ones for a stock, or fresher closes. In the weekend and while waiting the page starts over with them */
-if (SERVER) hear('prices', () => (newPrices = true));
+if (SERVER) {
+  hear('prices', () => (newPrices = true));
+  hear('weekend', (m) => {
+    try {
+      const data = JSON.parse(m.data);
+      showWeekendPreview(data?.minutes);
+    } catch {
+      showWeekendPreview(5);
+    }
+  });
+  hear('dim', (m) => {
+    try {
+      dim.setDimTonight(JSON.parse(m.data));
+    } catch {}
+  });
+}
 function follow(everything = false) {
   if (!LIVE) return;
   current = status(feed.clock());
@@ -1145,16 +1396,39 @@ function follow(everything = false) {
   if (current.day !== firstDay) return void wall.restart();
   if (newPrices && (WAITING || !current.trade) && !document.body.classList.contains('settings-open'))
     wall.restart(true);
-  const v = current.trade && NH ? 'weekday' : 'weekend',
+  if (document.hidden && !everything) return;
+  const v = current.trade && NH && !weekendPreview ? 'weekday' : 'weekend',
     vs = st.view !== v,
     ts = st.time !== current.sky;
   if (ts && st.time === 'morning' && current.sky === 'day' && !everything && st.run) bell = 0.001;
+  if (ts && st.time === 'day' && current.sky === 'evening' && !everything && st.run && v === 'weekday')
+    closeBreath = 0.001;
   if (vs || ts) sequence.stop();
   st.view = v;
   st.time = current.sky;
   seasonNow();
-  setCurve();
-  upDay();
+  const snapNow = feed.latest(),
+    h = hour(),
+    kFloor = Math.min(N - 1, Math.max(0, Math.floor(tOf(h) * (N - 1)))),
+    kRound = Math.round(tOf(h) * (N - 1)),
+    curveChanged =
+      everything ||
+      snapNow !== lastSnap ||
+      (snapNow?.fetched ?? 0) !== (lastSnap?.fetched ?? 0) ||
+      current.day !== lastCurveDay ||
+      current.trade !== lastCurveTrade ||
+      (current.trade && kFloor !== lastCurveK);
+  if (curveChanged) {
+    setCurve();
+    lastSnap = snapNow;
+    lastCurveDay = current.day;
+    lastCurveK = kFloor;
+    lastCurveTrade = current.trade;
+  }
+  if (curveChanged || kRound !== lastUpK) {
+    upDay();
+    lastUpK = kRound;
+  }
   if (vs && st.run) grow = wk() && !(everything && wall.quiet) ? { t: -0.5, d: 5, slow: false } : null;
   const clock = feed.clock(),
     again = lastClock && wk() && NH && st.run && !grow && !vs && replayDue(lastClock, clock);
@@ -1164,13 +1438,19 @@ function follow(everything = false) {
   if (vs || everything || again) paint(vs ? 700 : 0);
   else {
     writeClock();
-    for (const o of odos) o.set();
-    signs();
+    if (curveChanged || ts) {
+      for (const o of odos) o.set();
+      signs();
+    }
   }
   if (everything) press();
   if (!st.run) one();
-  const [x, y] = wall.drift(feed.clock());
-  ui.style.transform = sv.style.transform = `translate(${x}px,${y}px)`;
+  const [x, y] = wall.drift(feed.clock()),
+    tr = `translate(${x}px,${y}px)`;
+  if (tr !== lastDrift) {
+    lastDrift = tr;
+    ui.style.transform = sv.style.transform = tr;
+  }
 }
 setInterval(() => follow(), 1000);
 feed.listen(() => {
@@ -1218,7 +1498,7 @@ if (!SERVER) {
       if (l === lang()) return;
       try {
         await settings.save({ language: l });
-        location.reload();
+        wall.restart();
       } catch {
         /* no storage in this browser: the address remembers it */ const u = new URL(location.href);
         u.searchParams.set('lang', l);
@@ -1227,6 +1507,63 @@ if (!SERVER) {
     };
     $('bL').append(b);
   }
+  /* static demo: try your own tickers via URL & test broker CSV/XLSX files 100% locally in the browser */
+  $('tryRow').hidden = false;
+  $('brokerRow').hidden = false;
+  const currentTickers = new URLSearchParams(location.search).get('tickers') || '';
+  $('tickersIn').value = currentTickers;
+  const buildTickerUrl = (raw) => {
+    const u = new URL(location.href),
+      trimmed = raw.trim();
+    if (!trimmed) {
+      u.searchParams.delete('tickers');
+      return u;
+    }
+    const items = parseTickersText(trimmed);
+    if (!items) return null;
+    u.searchParams.set('tickers', formatTickerParam(items));
+    return u;
+  };
+  const applyTickers = () => {
+    const u = buildTickerUrl($('tickersIn').value);
+    if (!u) {
+      $('tickersOut').textContent = tx('demo.tickers.invalid');
+      return;
+    }
+    location.assign(u);
+  };
+  $('tickersGo').onclick = applyTickers;
+  $('tickersIn').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyTickers();
+    }
+  });
+  $('tickersCopy').onclick = async () => {
+    const raw = $('tickersIn').value.trim() || currentTickers,
+      u = raw ? buildTickerUrl(raw) : new URL(location.href);
+    if (!u) {
+      $('tickersOut').textContent = tx('demo.tickers.invalid');
+      return;
+    }
+    try {
+      await navigator.clipboard?.writeText(u.href);
+    } catch {}
+    $('tickersOut').textContent = tx('demo.tickers.copied');
+  };
+  $('brokerPick').onclick = () => $('brokerFile').click();
+  $('brokerFile').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const res = await testBrokerFileOffline(file);
+    $('brokerOut').textContent =
+      res.status === 'recognized'
+        ? tx('demo.broker.ok', { broker: res.broker, rows: res.rows, trades: res.trades })
+        : res.status === 'needs-mapping'
+          ? tx('demo.broker.map', { rows: res.rows })
+          : tx('demo.broker.unknown');
+  };
 }
 $('live').onclick = live;
 $('res').oninput = (e) => {
@@ -1270,7 +1607,7 @@ for (const [k, years] of [
 }
 /* Earnings and good days: only for the stocks you own. You can switch several on at once and see how they share the day.
    The result of the guest day: the stock weighs what it takes up, and the rest have an ordinary day */
-const MINE = THEMES.filter((q) => OWNED.some((e) => e.t === q.ticker));
+const MINE = EXAMPLE ? THEMES.filter((q) => !q.general) : THEMES.filter((q) => OWNED.some((e) => matchesTheme(q, e.t)));
 const resultOf = (l) => {
   let d = 0,
     w = 0;
@@ -1295,7 +1632,9 @@ const toggle = (k) => {
 for (const q of MINE)
   for (const [id, s, name] of [
     ['bR', q.id, q.name],
-    ...(room(q.id) >= 0 ? [['bG', 'visit-' + q.id, q.name + ' ' + P1(VISIT_RESULTS['visit-' + q.id])]] : []),
+    ...(VISIT_RESULTS['visit-' + q.id] && (EXAMPLE || room(q.id) >= 0)
+      ? [['bG', 'visit-' + q.id, q.name + ' ' + P1(VISIT_RESULTS['visit-' + q.id])]]
+      : []),
   ]) {
     const b = document.createElement('button');
     b.dataset.v = s;
@@ -1319,7 +1658,7 @@ for (const [id, prefix] of [
           THEME_ON.push(0);
           VISITOR_ON.push(0);
         }
-        sky.build();
+        if (gl) sky.build();
       }
       toggle(b.dataset.v);
     };
@@ -1372,6 +1711,7 @@ function clip(n) {
   played = c.h;
   st.time = play.partOf(c.h);
   st.result = Math.round(play.typicalDay(c.h) * 10) / 10;
+  invalidateCurve();
   setCurve();
   upDay();
   paint();
@@ -1441,27 +1781,124 @@ onGuest(() => {
 });
 $('full').onclick = wall.full;
 $('frame').addEventListener('click', wall.leave);
+/* TV mode: calm QR setup/settings corner card, loaded lazily and hidden on normal boards */
+let tvCard = null,
+  tvWant = false,
+  tvHide = 0,
+  tvLan = undefined,
+  tvLanReq = null;
+const tvConfigUrl = () =>
+  tvLan ? `${tvLan.replace(/\/+$/, '')}/config` : new URL(SERVER ? 'config' : 'config.html', location.href).href;
+function renderTvCard() {
+  if (!tvCard) {
+    tvCard = document.createElement('aside');
+    tvCard.id = 'tvCard';
+    tvCard.setAttribute('role', 'status');
+    tvCard.setAttribute('aria-live', 'polite');
+    for (const cls of ['tv-title', 'tv-qr', 'tv-url', 'tv-hint']) {
+      const el = document.createElement('div');
+      el.className = cls;
+      tvCard.append(el);
+    }
+    stage.append(tvCard);
+  }
+  const url = tvConfigUrl(),
+    [titleEl, qrEl, urlEl, hintEl] = tvCard.children;
+  titleEl.textContent = tx('tv.phone');
+  urlEl.textContent = url.replace(/^https?:\/\//, '');
+  hintEl.textContent = tx('tv.keys');
+  try {
+    qrEl.innerHTML = qrSvg(url, { size: 152 });
+    qrEl.hidden = false;
+  } catch {
+    qrEl.innerHTML = '';
+    qrEl.hidden = true;
+  }
+}
+function loadTvLan() {
+  if (!SERVER || tvLan !== undefined || tvLanReq) return;
+  tvLanReq = fetch('api/health', { cache: 'no-store', signal: AbortSignal.timeout(4000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (!d) return;
+      tvLan = typeof d.lanUrl === 'string' && /^https?:\/\//.test(d.lanUrl) ? d.lanUrl : null;
+      if (tvCard) renderTvCard();
+    })
+    .catch(() => {})
+    .finally(() => {
+      tvLanReq = null;
+    });
+}
+const tvCardOpen = () => tvWant;
+function hideTvCard() {
+  tvWant = false;
+  clearTimeout(tvHide);
+  tvHide = 0;
+  tvCard?.classList.remove('shown');
+}
+function showTvCard(ms = 15e3) {
+  tvWant = true;
+  renderTvCard();
+  loadTvLan();
+  requestAnimationFrame(() => {
+    if (tvWant) tvCard?.classList.add('shown');
+  });
+  clearTimeout(tvHide);
+  tvHide = setTimeout(hideTvCard, ms);
+}
+const toggleTvCard = () => (tvCardOpen() ? hideTvCard() : showTvCard());
 /* the settings are a layer on top of the board and are only fetched when they are opened */
-const openSettings = () =>
-  import('./settings-page.js').then((m) =>
+const openSettings = () => {
+  hideTvCard();
+  return import('./settings-page.js').then((m) =>
     m.openSettings((events) => {
-      if (events || window.newPortfolio) location.reload();
+      if (events || window.newPortfolio) wall.restart();
+      else scaler?.reset();
     }),
   );
+};
 $('settings').onclick = openSettings;
 addEventListener('keydown', (e) => {
-  if (
-    e.key === 'i' &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !e.altKey &&
-    !document.body.classList.contains('settings-open') &&
-    !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
-  ) {
+  if (document.body.classList.contains('settings-open')) return;
+  const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
+  if (wall.TV && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    const k = e.key;
+    if (k === 'Enter' || k === 'f' || k === 'F') {
+      e.preventDefault();
+      return wall.toggleFull();
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'g' || k === 'G') {
+      e.preventDefault();
+      setGuest(!isGuest()).catch((err) => {
+        if (err?.status === 401 || err?.reason === 'locked') showTvCard();
+      });
+      return;
+    }
+    if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Info' || k === 'ContextMenu' || k === 'i' || k === 'I') {
+      e.preventDefault();
+      return toggleTvCard();
+    }
+    if (k === 'Escape' || k === 'Backspace') {
+      if (tvCardOpen()) {
+        e.preventDefault();
+        hideTvCard();
+      }
+      return;
+    }
+  }
+  if ((e.key === 'i' || e.key === 'I' || e.key === ',') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
     e.preventDefault();
     return openSettings();
   }
-  if (e.key === 'Escape' && !document.body.classList.contains('settings-open')) {
+  if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    e.preventDefault();
+    return wall.toggleFull();
+  }
+  if ((e.key === 'g' || e.key === 'G') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) {
+    e.preventDefault();
+    return setGuest(!isGuest()).catch(() => {});
+  }
+  if (e.key === 'Escape') {
     wall.leave();
   }
 });
@@ -1484,6 +1921,7 @@ for (const b of $('tabs').children) {
   panel.hidden = true;
 }
 $('settings').hidden = !SERVER;
+if (SERVER) document.querySelector('main')?.setAttribute('hidden', '');
 function fit() {
   const f = document.fullscreenElement || document.body.classList.contains('fill'),
     w = f ? innerWidth : document.documentElement.clientWidth,
@@ -1494,7 +1932,7 @@ function fit() {
   stage.style.transform = `scale(${s})`;
 }
 fit();
-wall.setup({ live: () => LIVE, fit, canvas });
+wall.setup({ live: () => LIVE, real: () => SERVER && !EXAMPLE, fit, canvas });
 /* prices that tick */
 function tick() {
   if (LIVE || !st.run || wk() || document.hidden) return;
@@ -1511,16 +1949,84 @@ function tick() {
   tick();
   setTimeout(beat, { night: 3400, morning: 2400, day: 1700, evening: 2400 }[st.time]);
 })();
+/* address for still images and modes: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot · ?bench · ?screen · ?tv · ?res=720 */
+const q = new URLSearchParams(location.search),
+  BENCH = q.has('bench'),
+  RES_CAP = wall.RES_SCALE,
+  ADAPTIVE = (q.has('screen') || wall.TV) && !BENCH && !q.has('shot'),
+  scaleSteps = RES_CAP ? [RES_CAP, ...wall.SCALE_STEPS.filter((s) => s < RES_CAP - 0.01)] : wall.SCALE_STEPS,
+  scaler = BENCH || ADAPTIVE ? wall.createScaler({ steps: scaleSteps }) : null;
+let renderScale = 1,
+  benchHud = null,
+  benchFrames = 0;
+function applyRenderScale(scale) {
+  if (!canvas || scale === renderScale) return;
+  renderScale = scale;
+  const w = Math.round(1920 * scale),
+    h = Math.round(1080 * scale);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    if (gl) gl.viewport(0, 0, gl.drawingBufferWidth || w, gl.drawingBufferHeight || h);
+  }
+}
+if (RES_CAP) applyRenderScale(RES_CAP);
+if (BENCH) {
+  benchHud = document.createElement('div');
+  benchHud.id = 'bench';
+  benchHud.setAttribute('aria-hidden', 'true');
+  benchHud.style.cssText =
+    'position:absolute;right:10px;bottom:8px;z-index:20;pointer-events:none;font:500 13px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 8px;border-radius:4px;background:rgba(0,0,0,.58);color:#e8efe8;white-space:pre';
+  $('frame').append(benchHud);
+  window.__folioscapeBench = {
+    frames: 0,
+    p50: 0,
+    p95: 0,
+    avg: 0,
+    fps: 0,
+    scale: renderScale,
+    width: canvas?.width || 1920,
+    height: canvas?.height || 1080,
+  };
+}
 /* the landscape is drawn every other frame, the numbers in all of them. When something changes quickly, both are drawn every time. ?hz=60 turns it off */
 let saved = 0,
   even = 0;
 let last = 0,
   lastSet = 0;
 function frame(t) {
+  if (document.hidden) {
+    raf = 0;
+    return;
+  }
   raf = requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (t - last) / 1000);
+  const rawMs = last ? t - last : 0,
+    dt = last ? clamp(rawMs / 1000, 0, 0.05) : 1 / 60;
   last = t;
   if (!st.run || document.body.classList.contains('settings-open')) return;
+  if (scaler && rawMs > 0) {
+    benchFrames++;
+    const res = scaler.push(rawMs, t, ADAPTIVE);
+    /* a new size empties the canvas, so the landscape is drawn in this very frame */
+    if (res.scaleChanged) {
+      applyRenderScale(RES_CAP ? Math.min(res.scale, RES_CAP) : res.scale);
+      even = 0;
+    }
+    if (BENCH && res.evaluated) {
+      const s = res.stats;
+      window.__folioscapeBench = {
+        frames: benchFrames,
+        p50: s.p50,
+        p95: s.p95,
+        avg: s.avg,
+        fps: s.fps,
+        scale: renderScale,
+        width: canvas?.width || 1920,
+        height: canvas?.height || 1080,
+      };
+      benchHud.textContent = `p50 ${s.p50.toFixed(1)}ms · p95 ${s.p95.toFixed(1)}ms · ${s.fps.toFixed(1)}fps · ${canvas?.width || 1920}x${canvas?.height || 1080}`;
+    }
+  }
   T += dt;
   const grew = !!grow;
   if (tour !== null) step(dt);
@@ -1541,13 +2047,33 @@ function frame(t) {
   for (const o of odos) o.step(dt, !!grow);
   d.frame?.(ctx());
 }
-sky.init();
-d.init?.(ctx());
+function startLoop() {
+  if (raf || document.hidden) return;
+  last = 0;
+  saved = 0;
+  scaler?.reset();
+  raf = requestAnimationFrame(frame);
+}
+function stopLoop() {
+  if (!raf) return;
+  cancelAnimationFrame(raf);
+  raf = 0;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopLoop();
+  else {
+    for (const o of odos) if (o.settling?.()) o.set(true);
+    if (LIVE) follow();
+    startLoop();
+  }
+});
+if (gl) {
+  sky.init();
+  d.init?.(ctx());
+}
 man.init(stage, sv);
 special.init(stage, sv);
 world.init(stage, sv);
-/* address for still images: ?view=weekend&time=evening&result=-5&week=120&clock=40&shot */
-const q = new URLSearchParams(location.search);
 if (q.get('view') === 'weekend') st.view = 'weekend';
 if (TIMES[q.get('time')]) st.time = q.get('time');
 if (q.has('result')) st.result = +q.get('result');
@@ -1566,14 +2092,21 @@ if (q.has('shot')) {
   document.body.classList.add('fill');
   fit();
 }
-if (!q.has('shot')) prepare();
+if (SERVER) prepare();
 if (q.has('sequence')) sequence.play(q.get('sequence'), +q.get('start') || 0);
 seasonNow();
 /* if there is a server with real prices, the board starts at right now. An address with choices in it starts in the demo */
+const syncFeedExtras = () => {
+  const dt = feed.dimTonight?.() ?? feed.latest()?.dimTonight;
+  if (dt) dim.setDimTonight(dt);
+  const pc = feed.pastCurves?.() ?? feed.latest()?.pastCurves;
+  if (pc?.length) applyPastCurves(pc);
+};
 if (
   !['view', 'time', 'result', 'special', 'season', 'shot', 'sequence', 'example'].some((k) => q.has(k)) &&
   (await feed.start())
 ) {
+  syncFeedExtras();
   if (canLive()) live();
   else {
     const f = () => {
@@ -1588,7 +2121,10 @@ const haveLive = () => {
   $('live').hidden = !canLive();
 };
 haveLive();
-feed.listen(haveLive);
+feed.listen(() => {
+  haveLive();
+  syncFeedExtras();
+});
 now = tOf(hour());
 setCurve();
 upDay();
@@ -1610,7 +2146,8 @@ if (!st.run) {
 }
 /* the demo on the web begins by itself with an ordinary day */
 if (!SERVER && plain && st.run) playDay();
-requestAnimationFrame(frame);
+if (wall.TV && SERVER && EXAMPLE && !q.has('shot')) showTvCard(20e3);
+startLoop();
 // for testing: demo.go({view:'weekend',time:'evening'}), demo.go({result:-5}), demo.skip() jumps to the end of the growth
 window.demo = {
   go,
@@ -1635,6 +2172,6 @@ window.demo = {
   },
   draw() {
     render(1 / 60);
-    gl.finish();
+    gl?.finish();
   },
 };

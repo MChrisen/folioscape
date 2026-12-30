@@ -235,6 +235,8 @@ test('with a PIN other devices can neither read nor change, and the board itself
     ['settings', { method: 'PUT', body: {} }],
     ['portfolio', { method: 'PUT', body: V1 }],
     ['pin', { method: 'PUT', body: { pin: null } }],
+    ['reload', { method: 'POST' }],
+    ['sessions/clear', { method: 'POST' }],
     ['everything', { method: 'DELETE', body: { confirm: true } }],
     ['whatever'],
   ]) {
@@ -267,6 +269,104 @@ test('a new PIN also ends what is already open', async () => {
   assert.equal((await ask('pin', { method: 'PUT', body: { pin: '4711-x' } })).ok, true);
   assert.equal(await Promise.race([over, new Promise((r) => setTimeout(r, 2000, 'still open'))]), 'over');
   assert.equal((await ask('portfolio', { phone: true, cookie })).status, 401);
+});
+test('a locked device only learns that the board is there; the rest of the health answer leaks no portfolio data', async () => {
+  const locked = await ask('health', { phone: true });
+  assert.deepEqual([locked.status, locked.ok, locked.uptime, locked.lanUrl], [200, true, undefined, undefined]);
+  const h = await ask('health');
+  assert.equal(h.status, 200);
+  assert.equal(h.ok, true);
+  assert.equal(typeof h.uptime, 'number');
+  assert.ok(typeof h.memMB === 'number' && h.memMB > 0);
+  assert.ok(h.diskFreeMB === null || typeof h.diskFreeMB === 'number');
+  assert.ok(h.piTempC === null || typeof h.piTempC === 'number');
+  assert.ok(h.piThrottled === null || typeof h.piThrottled === 'boolean');
+  assert.equal(h.lanOpenWithoutPin, false);
+  assert.equal(typeof h.screens, 'number');
+  assert.equal(typeof h.yahoo?.lastQuoteAt, 'number');
+  assert.equal(typeof h.yahoo?.lastSparkAt, 'number');
+  assert.equal(typeof h.yahoo?.rateLimitedUntil, 'number');
+  assert.equal(typeof h.yahoo?.errors, 'number');
+  assert.equal(typeof h.yahoo?.hasOvernight, 'boolean');
+  assert.doesNotMatch(JSON.stringify(h), /Hilltop|US0000000011|4711|5600/);
+});
+test('reload requires auth and same-origin and broadcasts an SSE reload event', async () => {
+  assert.equal((await ask('reload', { method: 'POST', phone: true })).status, 401);
+  assert.equal((await ask('reload', { method: 'POST', origin: 'http://evil.example' })).status, 403);
+  const c = new AbortController();
+  const r = await fetch(`http://127.0.0.1:${port}/api/events`, { signal: c.signal });
+  assert.equal(r.status, 200);
+  const gotReload = (async () => {
+    let text = '';
+    for await (const b of r.body) {
+      text += Buffer.from(b);
+      if (text.includes('event: reload\ndata: 1\n\n')) return true;
+    }
+    return false;
+  })();
+  await new Promise((done) => setTimeout(done, 100));
+  assert.ok((await ask('health')).screens >= 1);
+  const res = await fetch(`http://127.0.0.1:${port}/api/reload`, {
+    method: 'POST',
+    headers: { Origin: `http://127.0.0.1:${port}` },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true });
+  assert.equal(await Promise.race([gotReload, new Promise((done) => setTimeout(done, 2000, false))]), true);
+  c.abort();
+});
+test('sessions/clear signs out other devices while keeping the caller signed in', async () => {
+  assert.equal((await ask('sessions/clear', { method: 'POST', phone: true })).status, 401);
+  assert.equal((await ask('sessions/clear', { method: 'POST', origin: 'http://evil.example' })).status, 403);
+  const a = await ask('unlock', { method: 'POST', body: { pin: '4711-x' }, phone: true }),
+    b = await ask('unlock', { method: 'POST', body: { pin: '4711-x' }, phone: true });
+  assert.equal((await ask('portfolio', { phone: true, cookie: a.cookie })).status, 200);
+  assert.equal((await ask('portfolio', { phone: true, cookie: b.cookie })).status, 200);
+  const ev = await fetch(`http://127.0.0.1:${port}/api/events`, {
+    headers: { 'X-Forwarded-For': '192.168.1.50', Cookie: b.cookie },
+  });
+  assert.equal(ev.status, 200);
+  const over = (async () => {
+    for await (const _ of ev.body);
+    return 'over';
+  })();
+  const cleared = await ask('sessions/clear', { method: 'POST', phone: true, cookie: a.cookie });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.ok, true);
+  assert.match(cleared.setCookie, /HttpOnly/);
+  assert.match(cleared.setCookie, /SameSite=Strict/);
+  assert.notEqual(cleared.cookie, a.cookie);
+  assert.equal(await Promise.race([over, new Promise((done) => setTimeout(done, 2000, 'still open'))]), 'over');
+  assert.equal((await ask('portfolio', { phone: true, cookie: b.cookie })).status, 401);
+  assert.equal((await ask('portfolio', { phone: true, cookie: a.cookie })).status, 401);
+  assert.equal((await ask('portfolio', { phone: true, cookie: cleared.cookie })).status, 200);
+});
+test('/config serves settings directly with 200 and /config/ redirects to /config preserving query parameters', async () => {
+  const direct = await fetch(`http://127.0.0.1:${port}/config?board`);
+  assert.equal(direct.status, 200);
+  assert.match(direct.headers.get('content-type') || '', /text\/html/);
+  const html = await direct.text();
+  assert.match(html, /<html data-server/);
+  assert.match(html, /class="config-page"/);
+  const slash = await fetch(`http://127.0.0.1:${port}/config/?board`, { redirect: 'manual' });
+  assert.equal(slash.status, 302);
+  assert.equal(slash.headers.get('location'), '/config?board');
+  const legacy = await fetch(`http://127.0.0.1:${port}/config.html`);
+  assert.equal(legacy.status, 200);
+});
+test('non-private Host headers are refused', async () => {
+  const sendHost = (host) =>
+    new Promise((resolve) =>
+      http.get({ port, host: '127.0.0.1', path: '/api/health', headers: { Host: host } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }),
+    );
+  assert.equal(await sendHost('8.8.8.8:' + port), 403);
+  assert.equal(await sendHost('evil.example:' + port), 403);
+  assert.equal(await sendHost('raspberrypi:' + port), 200, 'the plain name of the machine works on a home network');
+  assert.equal(await sendHost('127.0.0.1:' + port), 200);
+  assert.equal(await sendHost('folioscape.local:' + port), 200);
 });
 test('guessing is slowed down', async () => {
   const guess = (pin) => ask('unlock', { method: 'POST', body: { pin }, phone: true });

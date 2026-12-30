@@ -66,7 +66,12 @@ async function ask(p, { method = 'GET', body, phone = false, cookie, origin = `h
     ...(await r.json().catch(() => ({}))),
   };
 }
-const switchTo = (on, o) => ask('guest', { method: 'PUT', body: { on }, ...o });
+const switchTo = (on, o) =>
+  ask('guest', {
+    method: 'PUT',
+    body: { on, ...(o?.indefinite !== undefined ? { indefinite: o.indefinite } : {}) },
+    ...o,
+  });
 /** collects the events of a kind until the function it gives back is called */
 function listen(name, o = {}) {
   const c = new AbortController(),
@@ -109,11 +114,15 @@ after(async () => {
 });
 
 test('off to begin with, and the state comes along with the portfolio', async () =>
-  assert.deepEqual((await ask('portfolio')).guest, { on: false, until: null }));
+  assert.deepEqual((await ask('portfolio')).guest, { on: false, until: null, indefinite: false }));
 test('one tap on the phone, and every screen hears it at once', async () => {
   const wall = listen('guest');
   await wait(200);
-  assert.deepEqual(wall.got, [{ on: false, until: null }], 'a screen hears the state when it connects');
+  assert.deepEqual(
+    wall.got,
+    [{ on: false, until: null, indefinite: false }],
+    'a screen hears the state when it connects',
+  );
   const r = await switchTo(true, { phone: true });
   assert.equal(r.on, true);
   assert.equal(new Date(r.until).toISOString(), '2026-12-29T02:00:00.000Z', 'three o’clock in Copenhagen');
@@ -172,8 +181,8 @@ test('it ends by itself at three o’clock, and the screens are told', async () 
   await wait(300);
   assert.equal(wall.got.at(-1).on, true, 'two o’clock at night');
   for (let i = 0; i < 120 && wall.got.at(-1).on; i++) await wait(100);
-  assert.deepEqual(wall.got.at(-1), { on: false, until: null });
-  assert.deepEqual((await ask('portfolio')).guest, { on: false, until: null });
+  assert.deepEqual(wall.got.at(-1), { on: false, until: null, indefinite: false });
+  assert.deepEqual((await ask('portfolio')).guest, { on: false, until: null, indefinite: false });
   assert.ok(!existsSync(path.join(data, 'guest.json')));
   wall.stop();
 });
@@ -184,6 +193,20 @@ test('the server was off at three o’clock: it is over when it comes back', asy
   await stop();
   await start('2026-12-29T08:00:00Z');
   assert.equal((await ask('portfolio')).guest.on, false);
+});
+test('indefinite guest mode survives three o’clock and restarts until switched off', async () => {
+  const r = await switchTo(true, { indefinite: true });
+  assert.deepEqual({ on: r.on, until: r.until, indefinite: r.indefinite }, { on: true, until: null, indefinite: true });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(data, 'guest.json'), 'utf8')), { indefinite: true });
+  await stop();
+  await start('2026-12-29T08:00:00Z');
+  assert.deepEqual((await ask('portfolio')).guest, { on: true, until: null, indefinite: true });
+  const off = await switchTo(false);
+  assert.deepEqual(
+    { on: off.on, until: off.until, indefinite: off.indefinite },
+    { on: false, until: null, indefinite: false },
+  );
+  assert.ok(!existsSync(path.join(data, 'guest.json')));
 });
 test('a card that cannot be written to does not leave the amounts on the wall', async () => {
   await switchTo(false);

@@ -163,34 +163,75 @@ function saxo(rows, { k, r }) {
   return { lines: out, others: [...others.values()], dates, rows: n };
 }
 
-/* ---- Nordnet ---- */
+/* ---- Nordnet (DA / SE / NO / FI) ---- */
 function nordnetColumns(rows) {
   const h = (rows[0] || []).map((x) => x.trim().toLowerCase()),
-    i = (n) => h.indexOf(n);
-  if (i('transaktionstype') < 0 || i('isin') < 0) return null;
-  const after = (n) =>
-    i(n) >= 0 && h[i(n) + 1] === 'valuta'
-      ? i(n) + 1
-      : -1; /* the column Valuta repeats; it always belongs to the field just before it */
+    first = (...names) => {
+      for (const n of names) {
+        const idx = h.indexOf(n);
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    },
+    has = (...names) => names.some((n) => h.includes(n)),
+    isCur = (x) => x === 'valuta' || x === 'valuutta',
+    type = first('transaktionstype', 'transaktionstyp', 'transaksjonstype', 'tapahtumatyyppi'),
+    isin = first('isin'),
+    quantity = first('antal', 'antall', 'määrä'),
+    amount = first('beløb', 'belopp', 'beløp', 'summa');
+  if (type < 0 || isin < 0 || (quantity < 0 && amount < 0) || has('begivenhed', 'event')) return null;
+  /* the column Valuta/Valuutta repeats; it always belongs to the field just before it */
+  const curCols = h.reduce((a, x, idx) => (isCur(x) ? [...a, idx] : a), []),
+    after = (...names) => {
+      const idx = first(...names);
+      return idx >= 0 && isCur(h[idx + 1]) ? idx + 1 : -1;
+    },
+    amountCurrency = after('beløb', 'belopp', 'beløp', 'summa'),
+    home = has('belopp', 'affärsdag', 'värdepapper', 'transaktionstyp', 'bokföringsdag', 'växlingskurs')
+      ? 'SEK'
+      : has('beløp', 'verdipapir', 'verdipapirer', 'transaksjonstype', 'handelsdato', 'antall')
+        ? 'NOK'
+        : has('summa', 'kauppapäivä', 'arvopaperi', 'tapahtumatyyppi', 'määrä', 'kurssi', 'valuutta')
+          ? 'EUR'
+          : 'DKK';
   return {
-    id: i('id'),
-    date: i('handelsdag') >= 0 ? i('handelsdag') : i('bogføringsdag'),
-    account: i('depot'),
-    type: i('transaktionstype'),
-    name: i('værdipapirer'),
-    isin: i('isin'),
-    quantity: i('antal'),
-    price: i('kurs'),
-    amount: i('beløb'),
-    amountCurrency: after('beløb'),
-    costCurrency: after('indkøbsværdi'),
-    resultCurrency: after('resultat'),
-    total: i('totalt antal'),
-    exchangeRate: i('vekslingskurs'),
-    text: i('transaktionstekst'),
-    voided: i('makuleringsdato'),
-    voucher: i('verifikationsnummer'),
-    middleRate: i('middelkurs'),
+    id: first('id'),
+    date: first(
+      'handelsdag',
+      'affärsdag',
+      'handelsdato',
+      'kauppapäivä',
+      'bogføringsdag',
+      'bokföringsdag',
+      'bokføringsdag',
+      'bokføringsdato',
+      'kirjauspäivä',
+    ),
+    account: first('depot', 'portfölj', 'depå', 'portefølje', 'salkku', 'konto', 'tili'),
+    type,
+    name: first('værdipapirer', 'värdepapper', 'verdipapir', 'verdipapirer', 'arvopaperi'),
+    isin,
+    quantity,
+    price: first('kurs', 'kurssi'),
+    amount,
+    amountCurrency: amountCurrency >= 0 ? amountCurrency : curCols.length === 1 ? curCols[0] : -1,
+    costCurrency: after(
+      'indkøbsværdi',
+      'inköpsvärde',
+      'anskaffningsvärde',
+      'kjøpsverdi',
+      'anskaffelsesverdi',
+      'hankinta-arvo',
+      'hankintahinta',
+    ),
+    resultCurrency: after('resultat', 'tulos'),
+    total: first('totalt antal', 'totalt antall', 'kokonaismäärä'),
+    exchangeRate: first('vekslingskurs', 'växlingskurs', 'valutakurs', 'vaihtokurssi', 'valuuttakurssi'),
+    text: first('transaktionstekst', 'transaktionstext', 'transaksjonstekst', 'tapahtumateksti'),
+    voided: first('makuleringsdato', 'makuleringsdatum', 'mitätöintipäivä', 'peruutuspäivä'),
+    voucher: first('verifikationsnummer', 'verifikasjonsnummer', 'tositenumero'),
+    middleRate: first('middelkurs', 'medelkurs', 'keskikurssi'),
+    home,
   };
 }
 function nordnet(rows, k) {
@@ -208,6 +249,7 @@ function nordnet(rows, k) {
       'da',
     ),
     t = (x, n) => number(field(x, n), style);
+  const home = k.home; /* the headings say which country's Nordnet it is */
   let dates = [],
     n = 0;
   for (const x of data) {
@@ -222,7 +264,7 @@ function nordnet(rows, k) {
     }
     const isin = zero(field(x, 'isin'))?.toUpperCase() || null,
       amount = t(x, 'amount') ?? 0,
-      amountCurrency = field(x, 'amountCurrency').toUpperCase() || 'DKK',
+      amountCurrency = field(x, 'amountCurrency').toUpperCase() || home,
       text = field(x, 'text'),
       L = {
         m: 'nordnet',
@@ -238,16 +280,17 @@ function nordnet(rows, k) {
         amountCurrency,
         text: type,
       };
-    if (amountCurrency === 'DKK') L.money = amount;
+    if (home !== 'DKK') L.moneyCurrency = home;
+    if (amountCurrency === home) L.money = amount;
     const mid = t(x, 'middleRate');
     if (mid) L.bankRate = mid;
     const total = t(x, 'total');
     if (total !== null && isin) L.total = total;
-    const sym = text.match(/^UDBYTTE\s+([A-Z0-9.-]+)\s+[\d.,]+\s+[A-Z]{3}\//)?.[1];
+    const sym = text.match(/^(?:UDBYTTE|UTDELNING|UTBYTTE|OSINKO)\s+([A-Z0-9.-]+)\s+[\d.,]+\s+[A-Z]{3}\//)?.[1];
     if (sym) L.ysym = sym; /* the dividend text mentions the symbol: UDBYTTE IUSA.DE 0.1172 USD/AKSJE */
-    if (/VALUTA/.test(type)) {
+    if (/VALUTA|VALUUT/.test(type)) {
       const s = t(x, 'exchangeRate');
-      if (amountCurrency !== 'DKK')
+      if (amountCurrency !== home)
         out.push({ ...L, kind: 'exchange', bankRate: s || L.bankRate, voucher: shortHash('b' + field(x, 'voucher')) });
       else out.push({ ...L, kind: 'exchange', voucher: shortHash('b' + field(x, 'voucher')) });
       putAside(
@@ -257,32 +300,36 @@ function nordnet(rows, k) {
       );
       continue;
     }
-    if (/STEMMERET|VOTING RIGHT/i.test(L.name + ' ' + text) || (!isin && /FISSION|RENSNING/.test(type))) {
+    if (
+      /STEMMERET|RÖSTRÄTT|ÄÄNIOIKEUS|VOTING RIGHT/i.test(L.name + ' ' + text) ||
+      (!isin && /FISSION|FISJON|RENSNING/.test(type))
+    ) {
       putAside('Stemmerettigheder. De er ikke aktier', 'række om stemmerettigheder', 'rækker om stemmerettigheder');
       continue;
     }
-    if (/UDBYTTE/.test(type)) {
+    if (/UDBYTTE|UTDELNING|UTBYTTE|OSINKO/.test(type)) {
       out.push({ ...L, kind: 'dividend' });
       continue;
     }
-    const isIn = /INDL|INDTAG/.test(type),
-      isOut = /UDTAG|UTTAG/.test(type);
+    const isIn = /INDL|INDTAG|INLÄGG|INNLEGG|INNTAK|LISÄYS|SISÄÄN/.test(type),
+      isOut = /UDTAG|UTTAG|UTTAK|POISTO|ULOS/.test(type);
     if (isin && L.quantity > 0) {
-      const a = /K[ØO]BT/.test(type)
-        ? 'buy'
-        : /SOLGT/.test(type)
-          ? 'sell'
-          : /SPLIT|OMBYT|BYTTE|FUSION/.test(type)
-            ? isIn
-              ? 'splitIn'
-              : isOut
-                ? 'splitOut'
-                : 'split'
-            : isIn
-              ? 'in'
-              : isOut
-                ? 'out'
-                : null;
+      const a =
+        !isOut && /K[ØOÖ]B|K[ØOÖ]P|KJ[ØO]P|\bOSTO\b|OSTETTU/.test(type)
+          ? 'buy'
+          : /SOLGT|SALG|SÅL[DT]|SÄLJ|MYYNTI|MYYTY/.test(type)
+            ? 'sell'
+            : /SPLIT|OMBYT|BYTE|BYTTE|FUSION|FUSJON|FUUSIO|SULAUTUM|VAIHTO/.test(type)
+              ? isIn
+                ? 'splitIn'
+                : isOut
+                  ? 'splitOut'
+                  : 'split'
+              : isIn
+                ? 'in'
+                : isOut
+                  ? 'out'
+                  : null;
       if (a) {
         out.push({ ...L, kind: a });
         continue;
@@ -290,16 +337,20 @@ function nordnet(rows, k) {
       out.push({ ...L, kind: 'unknown' });
       continue;
     }
-    if (amountCurrency !== 'DKK' && amount)
+    if (amountCurrency !== home && amount)
       out.push({ ...L, kind: 'money' }); /* moves the currency holdings and thereby which exchange paid for what */
-    if (/INDBETALING|HÆVNING|UDBETALING/.test(type))
+    if (
+      /INDBETALING|HÆVNING|UDBETALING|INSÄTTNING|UTTAG|UTBETALNING|INNSKUDD|INNBETALING|UTTAK|UTBETALING|TALLETUS|NOSTO|TILISIIRTO/.test(
+        type,
+      )
+    )
       putAside(
         'Penge sat ind på og hævet fra kontoen. De ændrer ikke antallet af aktier',
         'ind- eller udbetaling',
         'ind- og udbetalinger',
       );
-    else if (/RENTE/.test(type)) putAside('Renter', 'rentepostering', 'renteposteringer');
-    else if (/SKAT/.test(type)) putAside('Skat', 'skattepostering', 'skatteposteringer');
+    else if (/RENTE|RÄNT|KORKO/.test(type)) putAside('Renter', 'rentepostering', 'renteposteringer');
+    else if (/SKAT|VERO|PIDÄTYS/.test(type)) putAside('Skat', 'skattepostering', 'skatteposteringer');
     else if (isin || L.name) out.push({ ...L, kind: 'unknown' });
     else putAside('Andre pengebevægelser', 'anden pengebevægelse', 'andre pengebevægelser');
   }

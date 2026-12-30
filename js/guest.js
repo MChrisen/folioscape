@@ -16,10 +16,13 @@ const KEY = 'folioscape-guest',
 export const ENDS_AT = 3;
 let always = new URLSearchParams(globalThis.location?.search).has('guest'),
   on = false,
-  until = null;
+  until = null,
+  indefinite = false;
 export const isGuest = () => always || on;
-/** when it ends, in ms, or null when it is off or stays on because of the address */
-export const guestUntil = () => (on ? until : null);
+/** when it ends, in ms, or null when it is off, indefinite, or stays on because of the address */
+export const guestUntil = () => (on && !indefinite ? until : null);
+/** true when guest mode stays on without a scheduled 03:00 auto-off */
+export const isIndefinite = () => always || (on && indefinite);
 export const onGuest = (fn) => {
   heard.add(fn);
   return () => heard.delete(fn);
@@ -27,63 +30,77 @@ export const onGuest = (fn) => {
 
 /** change: sets the new state. The listeners only hear about it when what is shown changes */
 function change(set) {
-  const was = isGuest();
+  const was = isGuest(),
+    wasIndef = isIndefinite();
   set();
-  if (was !== isGuest()) for (const fn of heard) fn(isGuest());
+  if (was !== isGuest() || wasIndef !== isIndefinite()) for (const fn of heard) fn(isGuest());
 }
-/** The server's word for it: {on, until} */
+/** The server's word for it: {on, until, indefinite?} */
 export const receive = (state) =>
   change(() => {
     on = !!state?.on;
-    until = on ? state.until : null;
+    indefinite = on && (!!state?.indefinite || state?.until == null);
+    until = on && !indefinite ? state.until : null;
   });
 if (SERVER) hear('guest', (m) => receive(JSON.parse(m.data)));
 
 /* ---- without a server: kept in this browser ---- */
 const stored = () => {
   try {
-    return JSON.parse(localStorage.getItem(KEY))?.until || 0;
+    const raw = JSON.parse(localStorage.getItem(KEY));
+    if (!raw || typeof raw !== 'object') return { on: false, until: null, indefinite: false };
+    if (raw.indefinite) return { on: true, until: null, indefinite: true };
+    const u = Number(raw.until) || 0;
+    return u > Date.now() ? { on: true, until: u, indefinite: false } : { on: false, until: null, indefinite: false };
   } catch {
-    return 0;
+    return { on: false, until: null, indefinite: false };
   }
 };
-function store(end) {
+function store(state) {
   try {
-    end ? localStorage.setItem(KEY, JSON.stringify({ until: end })) : localStorage.removeItem(KEY);
+    if (state?.on && state.indefinite) localStorage.setItem(KEY, JSON.stringify({ indefinite: true }));
+    else if (state?.on && state.until) localStorage.setItem(KEY, JSON.stringify({ until: state.until }));
+    else localStorage.removeItem(KEY);
   } catch {
     /* no storage in this browser: it lasts as long as the page */
   }
 }
-const local = (end) => receive({ on: end > Date.now(), until: end });
 if (!SERVER && globalThis.localStorage && globalThis.document) {
-  local(stored());
+  receive(stored());
   addEventListener('storage', (e) => {
-    if (e.key === KEY) local(stored());
+    if (e.key === KEY) receive(stored());
   });
-  setInterval(() => {
-    if (on && Date.now() >= until) {
-      store(0);
-      local(0);
+  const timer = setInterval(() => {
+    if (on && !indefinite && until != null && Date.now() >= until) {
+      store(null);
+      receive({ on: false, until: null, indefinite: false });
     }
   }, 15e3);
+  timer.unref?.();
 }
 
 /** Switches it on or off. Throws like request() when the server could not be told */
-export async function setGuest(wanted) {
+export async function setGuest(wanted, opts) {
+  const indef = !!(wanted && opts?.indefinite);
   if (SERVER) {
-    const state = await request('api/guest', { method: 'PUT', body: { on: wanted } });
+    const state = await request('api/guest', {
+      method: 'PUT',
+      body: { on: !!wanted, ...(indef ? { indefinite: true } : {}) },
+    });
     change(() => {
       always = false;
-      on = state.on;
-      until = state.until;
+      on = !!state.on;
+      indefinite = on && (!!state.indefinite || state.until == null);
+      until = on && !indefinite ? state.until : null;
     });
     return;
   }
-  const end = wanted ? nextAt(Date.now(), ENDS_AT) : 0;
-  store(end);
+  const end = wanted && !indef ? nextAt(Date.now(), ENDS_AT) : null;
+  store({ on: !!wanted, until: end, indefinite: indef });
   change(() => {
     always = false;
-    on = wanted;
-    until = end || null;
+    on = !!wanted;
+    indefinite = indef;
+    until = end;
   });
 }

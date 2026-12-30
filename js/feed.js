@@ -3,6 +3,8 @@ import { SERVER } from './portfolio/store.js';
 import { hear } from './server-events.js';
 let snap = null,
   sector = {},
+  dimTonightState = null,
+  pastCurvesList = [],
   skew = 0,
   speed = 1,
   measured = 0;
@@ -11,6 +13,8 @@ const listeners = new Set();
 export const clock = () => (measured ? measured + (performance.now() - skew) * speed : Date.now());
 export const latest = () => snap;
 /** {symbol: kind of company}, see sector.js */ export const sectors = () => sector;
+export const dimTonight = () => dimTonightState;
+export const pastCurves = () => pastCurvesList;
 export const listen = (f) => listeners.add(f);
 /** age of the prices in ms */
 export const age = () => (snap ? clock() - snap.fetched : Infinity);
@@ -27,6 +31,8 @@ async function load() {
   skew = performance.now();
   speed = o.speed || 1;
   if (o.sector) sector = o.sector;
+  if (o.dimTonight) dimTonightState = o.dimTonight;
+  if (Array.isArray(o.pastCurves)) pastCurvesList = o.pastCurves;
   receive(o.day);
   return o;
 }

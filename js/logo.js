@@ -49,18 +49,20 @@ async function load(s) {
 /** An element that sits on the text line like a word. capHeight: height of the letters in px, max: maximum width. What sticks out above and below the letters does not move the line.
     If a logo is very tall (Coca-Cola's swoosh) or very long, it gets smaller. The colour follows the text. el: an element to be reused */
 export function logoEl(l, { capHeight = 22, max = 340, name = '', el = document.createElement('span') } = {}) {
-  capHeight = Math.min(capHeight, max / l.b, (capHeight * 2) / (1 + l.over + l.under));
+  capHeight = Math.min(capHeight, max / l.b, (capHeight * 1.42) / (1 + l.over + l.under));
   const e = (x) => +(x * capHeight).toFixed(2) + 'px',
     m = `url("${l.url}") 0 0/100% 100% no-repeat`;
   el.className = 'logo';
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', name);
-  /* an empty inline-block sits with the bottom edge of its margin on the baseline, so what hangs below the letters is pulled down with the margin */
+  /* an empty inline-block sits with the bottom edge of its margin on the baseline, so normal descenders are pulled down,
+     while deep swooshes/underlines (like Amazon's arrow) stay capped so they never collide with the line above or below */
+  const underPull = Math.min(l.under, 0.22);
   Object.assign(el.style, {
     display: 'inline-block',
     width: e(l.b),
     height: e(1 + l.over + l.under),
-    margin: `${e(-l.over)} 0 ${e(-l.under)}`,
+    margin: `${e(-l.over)} 0 ${e(-underPull)}`,
     background: 'currentColor',
     webkitMask: m,
     mask: m,

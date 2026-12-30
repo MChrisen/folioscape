@@ -982,12 +982,13 @@ export function palette(s, rain = 0) {
   K.hor = s.hor;
   K.top = s.top;
   K.glow = s.glow;
+  K.wet = s.wet || 0;
   K.distant = (h, q = 0.5) =>
     bl(far(h, 0), bl(s.hor, s.glow, 0.25), q); /* distant: a thing far out in the haze, q 0-1 */
   return K;
 }
 /* the light from behind draws up the edge: that part of the figure which is not covered by an offset copy. Draws F and the rim light on g */
-export function edgeLight(g, F, R, r, W2, H2, glow, S) {
+export function edgeLight(g, F, R, r, W2, H2, glow, S, dir = 0) {
   const edge = (dx, dy, a) => {
     r.setTransform(1, 0, 0, 1, 0, 0);
     r.globalCompositeOperation = 'source-over';
@@ -1005,9 +1006,11 @@ export function edgeLight(g, F, R, r, W2, H2, glow, S) {
   g.clearRect(0, 0, W2, H2);
   g.drawImage(F, 0, 0);
   if (S < 0.02) return;
+  const leftW = 1 - 0.5 * dir,
+    rightW = 1 + 0.5 * dir;
   g.globalCompositeOperation = 'lighter';
-  edge(-0.8, 0.4, 0.38 * S);
-  edge(0.8, 0.4, 0.38 * S);
+  edge(-0.8, 0.4, 0.38 * S * rightW);
+  edge(0.8, 0.4, 0.38 * S * leftW);
   edge(0, 1.1, 0.34 * S);
   g.globalCompositeOperation = 'source-over';
 }
@@ -1110,7 +1113,12 @@ export function draw(s) {
   const K = palette(s, w.rain);
   outfit = s.outfit || null;
   if (outfit?.colours) Object.assign(K, outfit.colours(K, s));
-  const S = clamp(s.light * 0.75, 0.12, 1),
+  const glowLevel = s.glowLevel ?? s.light,
+    rimDamp = mix(0.22, 1, smooth(0.05, 0.55, glowLevel)),
+    S = clamp(s.light * 0.75, 0.05, 1) * rimDamp,
+    sunDir = s.sunX === undefined ? 0 : clamp((s.sunX - X) / 420, -1, 1),
+    leftW = 1 - 0.5 * sunDir,
+    rightW = 1 + 0.5 * sunDir,
     sd = X > 1500 ? -1 : 1;
   for (const c of [f, r]) {
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1225,10 +1233,10 @@ export function draw(s) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.drawImage(F, 0, 0);
   g.globalCompositeOperation = 'lighter';
-  edge(-0.8, 0.4, 0.34 * S);
-  edge(0.8, 0.4, 0.34 * S);
-  edge(-1.7, 0.8, 0.17 * S);
-  edge(1.7, 0.8, 0.17 * S);
+  edge(-0.8, 0.4, 0.34 * S * rightW);
+  edge(0.8, 0.4, 0.34 * S * leftW);
+  edge(-1.7, 0.8, 0.17 * S * rightW);
+  edge(1.7, 0.8, 0.17 * S * leftW);
   edge(0, 1.1, 0.3 * S);
   if (w.lantern > 0.05) {
     g.setTransform(SS, 0, 0, -SS, OX * SS, OY * SS);
@@ -1265,19 +1273,22 @@ export function draw(s) {
   g.globalCompositeOperation = 'source-over';
   g.setTransform(SS, 0, 0, -SS, OX * SS, OY * SS);
   if (w.cup > 0.4 && op > 0.5) steam(g, q.handR[0] + 1.4, q.handR[1] + 5, T, 0.75, K);
-  // a few blades of grass in front of the boots tie him to the ground
+  // a few blades of grass in front of the boots tie him to the ground; in winter snow they stay short and frosted
   if (onGround && s.grass !== 0) {
     g.save();
     onSlope();
     g.lineCap = 'round';
-    const br = op > 0.5 ? 13 : te > 0.5 ? 42 : 40;
+    const snow = clamp(s.snowCover ?? 0),
+      snowTone = bl(bl(s.hor, K.snow, 0.5), s.glow, 0.15 * S),
+      br = op > 0.5 ? 13 : te > 0.5 ? 42 : 40;
     for (let i = 0; i < br * 1.5; i++) {
       const a = Math.sin(i * 127.1) * 43758.5453,
         z = a - Math.floor(a),
         x0 = -br + (i * 2) / 1.5 + z * 2.6 - 1,
-        hh = 1.4 + 4.6 * z * z * z,
-        b = (z - 0.5) * 2.6 + s.wind * (1.4 + 0.8 * Math.sin(T * 2.2 + i * 0.7)) * hh * 0.42;
-      g.strokeStyle = css(bl(s.edge, s.glow, 0.3 + 0.55 * S * (1 - z * 0.6)), 0.85);
+        hh = (1.4 + 4.6 * z * z * z) * mix(1, 0.38, snow),
+        b = (z - 0.5) * 2.6 + s.wind * (1.4 + 0.8 * Math.sin(T * 2.2 + i * 0.7)) * hh * 0.42,
+        baseCol = bl(s.edge, s.glow, 0.3 + 0.55 * S * (1 - z * 0.6));
+      g.strokeStyle = css(snow > 0.01 ? bl(baseCol, snowTone, snow * 0.82) : baseCol, mix(0.85, 0.68, snow));
       g.lineWidth = 0.8;
       g.beginPath();
       g.moveTo(x0, -1.6);

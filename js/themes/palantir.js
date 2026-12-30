@@ -458,9 +458,9 @@ vec4 palP(float x,float y,float l){vec4 t=textureLod(uPlate,vec2(x/${W}.,1.-y/${
 /* the radar wave: a sharp front and a long, soft afterglow. depth: how far away the thing is. In a storm it loses contact in patches */
 float palRadar(vec2 uv,float depth){vec2 q=(uv-vec2(uNow,uH+uMan.y))*vec2(1.778,1.);float d=uPalR.x-length(q)-depth;if(d<-.02)return 0.;
  float s=(exp(-max(d,0.)*4.2)*.62+exp(-abs(d)*90.)*.65)*uPalR.y*smoothstep(-.02,0.,d);if(uPalA.w>.01)s*=mix(1.,smoothstep(.45,.62,vn(vec2(uv.x*9.+floor(uT*3.)*7.,uv.y*22.))),uPalA.w*.85);return s;}
-vec3 palantirLand(vec3 L,vec2 uv,float dp,float a,float g){if(a<.004)return L;float y0=dp*1010.,y=${LAND[1] - 2}.-abs(${LAND[1] - 2}.-y0);/* deeper than the plate the map goes on as its own mirror image, not as stretched stripes */vec4 t=palP(uv.x*1920.+60.,${LAND[0]}.+y+1.,0.);t.b*=1.-.75*smoothstep(${LAND[1] - 90}.,${LAND[1] + 20}.,y0);
+vec3 palantirLand(vec3 L,vec2 uv,float dp,float a,float g){if(a<.004)return L;float y0=dp*1010.,y=${LAND[1] - 2}.-abs(${LAND[1] - 2}.-y0);/* deeper than the plate the map goes on as its own mirror image, not as stretched stripes */vec4 t=palP(uv.x*1920.+60.,${LAND[0]}.+y+1.,.6);t.b*=1.-.75*smoothstep(${LAND[1] - 90}.,${LAND[1] + 20}.,y0);
  float X=(uv.x-uNow)*1.778,sd=clamp(-X*5.,-1.,1.),n=(t.r*2.-1.)*sd,near=exp(-X*X*2.4),down=smoothstep(.155,.26,uv.y);
- float re=.80+.55*(t.g-.5)+.40*n*(.35+.65*near);vec3 c=mix(L,uLand,.2)*mix(1.,re*1.12,.9*down);
+ float re=.82+.48*(t.g-.5)+.35*n*(.35+.65*near);vec3 c=mix(L,uLand,.2)*mix(1.,re*1.04,.9*down);
  c+=uGlowC*max(n,0.)*near*exp(-dp*11.)*.16*min(uGlow,1.4);
  float r=palRadar(uv,dp*.6),k=t.b*down;vec3 K=mix(uPalK,uGlowC,.55*near*exp(-dp*14.));
  {float st=smoothstep(.62,.98,uPalA.x);K=mix(K,mix(uGlowC,vec3(1.,.70,.30),.35*(1.-uPalA.z)),st*.75);c+=K*k*(.13+.62*r+(.13+.52*exp(-X*X*1.1))*st)*(1.-.45*uPalA.w);c+=uGlowC*max(n,0.)*exp(-X*X*1.2)*exp(-dp*6.)*.22*st;}/* on the big day the whole map lights up in gold */c+=K*r*.030*down;

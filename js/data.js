@@ -2,22 +2,25 @@
 // The curve of the day comes from the server (setRealDay). Without a server, and when trying the buttons, it is simulated (setDay).
 import { EXAMPLE_PRICES } from './example-prices.js';
 import { rng, clamp } from './gl.js';
-import { Market, fridayOf, weekNr } from './portfolio/prices.js';
+import { Market, fridayOf, weekNr, divOn } from './portfolio/prices.js';
 import { apart, decimals, identities } from './names.js';
 import { reportsOn } from './reports.js';
 import { weekResult } from './week.js';
-import { calculate, overTime } from './portfolio/engine.js';
+import { calculate, overTime, linesOf } from './portfolio/engine.js';
 import { load, listen, SERVER } from './portfolio/store.js';
 import { example } from './example.js';
 import { visit, NEEDS } from './rules.js';
 import * as settings from './settings.js';
 import { getBase, dayRate } from './currency.js';
+import { holdingDay, tradesOf, withoutDividend } from './day-result.js';
 import { locale, t as tx } from './i18n.js';
 import { firstLoad } from './portfolio/first-load.js';
 import { hasTrades } from './portfolio/validate.js';
 import { tradeDate, previousDay, useMarket } from './time.js';
-import { marketOf } from './markets.js';
+import { resolveMarket, marketOfSymbol } from './markets.js';
+import { plusDays } from './memory-days.js';
 import * as memory from './memory.js';
+import * as wall from './screen.js';
 const market = new Market(),
   address = new URLSearchParams(location.search);
 /* without the settings a board would come up in another language and currency, and stay there */
@@ -40,7 +43,7 @@ async function start() {
           : null;
       },
       locked() {
-        location.replace('config.html?board');
+        location.replace(SERVER ? 'config?board' : 'config.html?board');
         return new Promise(() => {});
       },
       async wait(n, e) {
@@ -61,7 +64,14 @@ async function start() {
   return [calculate({ ...t, market }), t, true, false];
 }
 const [RES, STATE, IS_EXAMPLE, IS_WAITING] = await start();
-useMarket(IS_EXAMPLE ? null : marketOf(RES.now.map((x) => [x.sym, x.value]))); /* before anything asks what day it is */
+useMarket(
+  IS_EXAMPLE
+    ? null
+    : resolveMarket(
+        settings.get().market,
+        RES.now.map((x) => [x.sym, x.value]),
+      ),
+); /* before anything asks what day it is */
 /* the history needs two points to draw a line. A portfolio bought this week gets the same week twice and stands as level ground */
 const WEEK_DATES = ((u) =>
     u.length > 1 ? u : ((d) => [d, d])(u[0] || fridayOf(weekNr(RES.first || new Date().toISOString().slice(0, 10)))))(
@@ -71,18 +81,23 @@ const WEEK_DATES = ((u) =>
 export const EXAMPLE = IS_EXAMPLE; /* the board says it out loud when the numbers are not your own */
 /** some of the prices have not been fetched yet. The server says so when they come, and until then those stocks count at the price they were bought at */
 export const WAITING = IS_WAITING;
-/* the large positions each get their own column and their own layer, oldest at the bottom. The tiny ones count in the total and share one layer with the sold ones */
-const MIN_SHARE = 0.005,
-  BIG = RES.now
-    .filter((x, i) => i < 8 && (x.value >= MIN_SHARE * RES.value || i === 0))
-    .sort((a, b) => (a.first < b.first ? -1 : 1)),
+/* up to eight non-hidden positions each get their own column and layer, oldest at the bottom. Hidden positions and any overflow still count in the total and share the rest layer with sold stocks */
+const isHidden = (x) => !!STATE.hidden?.[x.isin],
+  VISIBLE = RES.now.filter((x) => !isHidden(x)),
+  BIG = VISIBLE.filter((_, i) => i < 8).sort((a, b) => (a.first < b.first ? -1 : 1)),
+  OVERFLOW = VISIBLE.filter((x) => !BIG.includes(x)),
   SMALL = RES.now.filter((x) => !BIG.includes(x));
 const IDS = new Map(
   identities(RES.now).map((t, i) => [RES.now[i], t]),
 ); /* what each stock goes by everywhere below and in main.js: t */
-const LABELS = apart(RES.now.map((x) => ({ name: x.symbol || x.name, sym: x.sym }))),
+const customLabel = (x) =>
+  String(STATE.labels?.[x.isin] || '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .trim()
+    .slice(0, 24);
+const LABELS = apart(RES.now.map((x) => ({ name: customLabel(x) || x.symbol || x.name, sym: x.sym }))),
   NAMES = apart(
-    RES.now.map((x) => ({ name: x.name, sym: x.sym })),
+    RES.now.map((x) => ({ name: customLabel(x) || x.name, sym: x.sym })),
   ); /* the names on the board. label and long are what is written */
 export const HOLD = BIG.map((x, i) => ({
   label: LABELS[RES.now.indexOf(x)],
@@ -99,19 +114,18 @@ export const HOLD = BIG.map((x, i) => ({
   sym: x.sym,
   spread: market.series(x.sym)?.spread || 3,
 })); /* spread: how much the stock usually swings in a day, in percent (the standard deviation over the last 60 days) */
-export const SMALL_REST = SMALL.length
-  ? { n: SMALL.length > 1 ? tx('board.rest') : SMALL[0].name, value: SMALL.reduce((s, x) => s + x.value, 0) }
-  : null; /* the tiny ones get one shared line */
-/* more than eight stocks: the rest share a ninth column. kr and pct are in kroner and follow the day */
-export const OTHERS =
-  SMALL.length && RES.now.length > 8
-    ? {
-        label: SMALL.length > 1 ? tx('board.restCount', { n: SMALL.length }) : NAMES[RES.now.indexOf(SMALL[0])],
-        value: SMALL_REST.value,
-        share: SMALL_REST.value / (RES.value || 1) /* of the portfolio right now */,
-        pct: 0,
-      }
-    : null;
+export const SMALL_REST = OVERFLOW.length
+  ? { n: OVERFLOW.length > 1 ? tx('board.rest') : OVERFLOW[0].name, value: OVERFLOW.reduce((s, x) => s + x.value, 0) }
+  : null; /* non-hidden overflow stocks share one line */
+/* more than eight visible stocks: the rest share a ninth column. kr and pct are in base currency and follow the day */
+export const OTHERS = OVERFLOW.length
+  ? {
+      label: OVERFLOW.length > 1 ? tx('board.restCount', { n: OVERFLOW.length }) : NAMES[RES.now.indexOf(OVERFLOW[0])],
+      value: SMALL_REST.value,
+      share: SMALL_REST.value / (RES.value || 1) /* of the portfolio right now */,
+      pct: 0,
+    }
+  : null;
 export const OLD = TIMELINE.earlier.length > 0; /* has anything been sold off completely? */
 export const NH = HOLD.length,
   WEEKS = TIMELINE.weeks.length;
@@ -167,37 +181,54 @@ const TODAY = tradeDate(Date.now()),
     const m = market.series(sym);
     return m?.d?.slice(0, !IS_EXAMPLE && m.date === TODAY ? -1 : undefined) || [];
   }; /* closing prices, without today */
-export const FIVE_DAYS = [5, 4, 3, 2, 1].map((k) => {
-  let a = 0,
-    b = 0;
-  for (const h of HOLD) {
-    const d = closed(h.sym),
-      n = d.length;
-    if (n <= k) continue;
-    const w = h.value / d[n - 1];
-    a += w * d[n - 1 - k];
-    b += w * d[n - k];
-  }
-  return a ? (b / a - 1) * 100 : 0;
-});
-/* all stocks in the portfolio, including the tiny ones: they can only give an earnings day or a visit */
-export const OWNED = RES.now.map((x) => ({ t: IDS.get(x), n: x.name, sym: x.sym }));
+/* the real history, worked out from the trades and the prices of each day: js/memory.js. The rough index is for as long as there are no daily prices */
+const EVERY = [...RES.now, ...RES.earlier],
+  PAST = memory.history({ stocks: EVERY, weeks: TIMELINE.weeks, market: market, today: TODAY }),
+  ALL_LINES = linesOf(STATE, market);
+/* derived from PAST.points when daily prices (with FX, ex-div, small & hidden stocks) are present; falls back to close-only otherwise */
+export const FIVE_DAYS =
+  PAST.daily && PAST.points.length
+    ? [...Array(Math.max(0, 5 - PAST.points.length)).fill(0), ...PAST.points.slice(-5).map((p) => p.pct)]
+    : [5, 4, 3, 2, 1].map((k) => {
+        let a = 0,
+          b = 0;
+        for (const h of RES.now) {
+          const d = closed(h.sym),
+            n = d.length;
+          if (n <= k) continue;
+          const w = h.value / d[n - 1];
+          a += w * d[n - 1 - k];
+          b += w * d[n - k];
+        }
+        return a ? (b / a - 1) * 100 : 0;
+      });
+/* all stocks on the board, including the tiny ones, but not the hidden: they can only give an earnings day or a visit */
+export const OWNED = VISIBLE.map((x) => ({ t: IDS.get(x), n: customLabel(x) || x.name, sym: x.sym }));
 /* who reports earnings on the trading day? A date you have set yourself always applies. Otherwise Yahoo's, when it is confirmed and not an estimate */
 export const earningsOn = (day, yahoo = {}, kind = '') =>
   IS_EXAMPLE
     ? []
-    : RES.now
-        .filter((x) => reportsOn(day, { own: STATE.earnings?.[x.isin], yahoo: yahoo[x.sym], after: kind === 'after' }))
-        .map((x) => IDS.get(x));
+    : VISIBLE.filter((x) =>
+        reportsOn(day, {
+          own: STATE.earnings?.[x.isin],
+          yahoo: yahoo[x.sym],
+          after: kind === 'after',
+          market: x.sym ? marketOfSymbol(x.sym) : undefined,
+        }),
+      ).map((x) => IDS.get(x));
+/** Returns a manual earnings entry with an explicit before/after timing for stock id `t` on `day`, or null */
+export const ownEarning = (t, day) => {
+  const x = RES.now.find((e) => IDS.get(e) === t),
+    v = x && STATE.earnings?.[x.isin];
+  if (!v || typeof v !== 'object' || (v.when !== 'before' && v.when !== 'after')) return null;
+  return v.date === day ? { date: day, when: v.when } : null;
+};
 /** How the week has gone, seen from a trading date: {kind, pct, amount} or null, see week.js */
 export const weekUntil = (today) => weekResult(RES, market, today);
 /** the day of the latest prices the page was loaded with */
-export const PRICE_DAY = market.date(HOLD.map((h) => h.sym).filter(Boolean));
+export const PRICE_DAY = market.date(RES.now.map((h) => h.sym).filter(Boolean));
 /* record: the portfolio has passed its highest point ever, and that point is at least four weeks old, so a good month does not give ten records.
    It is calculated on an index where buys and sales do not count: week by week from the first buy and day by day for the last half year. 1 is the last close */
-/* the real history, worked out from the trades and the prices of each day: js/memory.js. The rough index is for as long as there are no daily prices */
-const EVERY = [...RES.now, ...RES.earlier],
-  PAST = memory.history({ stocks: EVERY, weeks: TIMELINE.weeks, market: market, today: TODAY });
 /** what js/memory-view.js needs to know: the stocks that are and were owned, the history up to the last close, and the day it all belongs to */
 export const MEMORY = { stocks: EVERY, past: PAST, today: TODAY, currency: getBase() };
 const INDEX =
@@ -265,7 +296,7 @@ if (!address.has('shot')) {
   listen(
     () => {
       if (document.body.classList.contains('settings-open')) window.newPortfolio = true;
-      else location.reload();
+      else wall.restart();
     },
     () => loaded,
   );
@@ -281,7 +312,7 @@ const vol = (i) => {
 const CS = [0];
 for (let i = 1; i < N; i++) CS.push(CS[i - 1] + vol(i));
 const BETA = HOLD.map((h) => Math.max(0.4, h.spread / 4)),
-  bs = BETA.reduce((s, b, i) => s + b * SHARE[i], 0),
+  bs = BETA.reduce((s, b, i) => s + b * SHARE[i], 0) || 1,
   B = BETA.map((b) => b / bs);
 const base = HOLD.map((h, i) => {
   const r = rng(900 + i * 37),
@@ -295,7 +326,13 @@ const base = HOLD.map((h, i) => {
     end = [1.1, -0.7, 1.6, 0.8, 0.3, -0.4, 0.9, -0.2][i];
   return a.map((x, k) => x + ((end - e) * CS[k]) / CS[N - 1]);
 });
-export const day = { path: base.map((a) => a.slice()), jit: Array(NH).fill(0), port: new Float32Array(N) };
+export const day = {
+  path: base.map((a) => a.slice()),
+  jit: Array(NH).fill(0),
+  port: new Float32Array(N),
+  price: base.map(() => new Float64Array(N)),
+  held: new Float64Array(N),
+};
 const sum = () => {
   for (let k = 0; k < N; k++) {
     let s = 0;
@@ -409,65 +446,167 @@ const course = (s, k, hole = 3) => {
   for (let j = k; j < N; j++) r[j] = s.price;
   return r;
 };
-export function setRealDay(snap, h) {
-  const k = Math.min(N - 1, Math.max(0, Math.floor(tOf(h) * (N - 1)))),
-    A = snap.stocks;
-  let bottom = 0,
-    local = 0,
-    oB = 0,
-    oN = 0;
-  const none = Object.keys(A).length > 0,
-    top = new Float64Array(N),
-    land = new Float64Array(N);
-  real = true;
-  day.jit.fill(0);
-  for (const x of RES.now) {
-    const s = A[x.sym],
-      v = dayRate(A, x.currency),
-      i = BIG.indexOf(x);
-    if (!s || !v) {
-      bottom += x.value;
-      for (let j = 0; j < N; j++) {
-        top[j] += x.value;
-        land[j] += x.value;
-      }
-      if (i >= 0) {
-        day.path[i].fill(0);
-        HOLD[i].without = none || !x.sym;
-      } else {
-        oB += x.value;
-        oN += x.value;
+/* Closest slot in 0..k to a trade's execution price, so intraday trades transition smoothly without fake slot-0 cliffs */
+const closestSlot = (K, target, k) => {
+  let best = 0,
+    err = Math.abs(K[0] - target);
+  for (let j = 1; j <= k; j++) {
+    const e = Math.abs(K[j] - target);
+    if (e < err) {
+      err = e;
+      best = j;
+    }
+  }
+  return best;
+};
+/* Smooth random-with-endpoint fallback curve for each of the five preceding trading days (oldest first) */
+const fallbackCurve = (k, end) => {
+  const q = rng(k * 97 + 13),
+    w = [0],
+    out = new Float32Array(N);
+  for (let i = 1; i < N; i++) w.push(w[i - 1] + (q() + q() - 1) * 0.27);
+  for (let i = 0; i < N; i++) out[i] = w[i] + ((end - w[N - 1]) * i) / (N - 1);
+  return out;
+};
+export const PAST_CURVES = FIVE_DAYS.map((end, k) => fallbackCurve(k, end));
+/* Portfolio's real normalized 5-minute curve for one archived day snapshot, or null when insufficient data */
+function buildPastCurve(snap) {
+  const rawMap = snap.stocks || {};
+  const A = {};
+  for (const [sym, s] of Object.entries(rawMap)) {
+    if (!s || !Number.isFinite(s.close) || !(s.close > 0)) continue;
+    const p = Array.isArray(s.p) ? s.p : [],
+      price = Number.isFinite(s.price) ? s.price : (p.at(-1)?.[1] ?? s.close);
+    A[sym] = { ...s, p, price };
+  }
+  if (!Object.keys(A).length) return null;
+  const dayDate = snap?.day || null;
+  let qtyOf = (x) => (dayDate ? memory.owned(x, plusDays(dayDate, -1)) : x.quantity);
+  if (dayDate && !EVERY.some((x) => qtyOf(x) > 0)) qtyOf = (x) => memory.owned(x, dayDate);
+  let bottom = 0;
+  const top = new Float64Array(N);
+  for (const x of EVERY) {
+    const q = qtyOf(x);
+    if (!(q > 0)) continue;
+    const raw = x.sym && A[x.sym],
+      v = dayRate(A, x.currency);
+    if (!raw || !v || !(raw.close > 0) || !(v.close > 0)) {
+      const px = dayDate ? (x.sym && market.daily(x.sym, dayDate)) || x.price || 0 : x.price || 0,
+        fx = dayDate
+          ? market.dailyRate(x.currency, dayDate) || market.currency(x.currency) || 0
+          : market.currency(x.currency) || 0,
+        val = q * px * fx;
+      if (val > 0) {
+        bottom += val;
+        for (let j = 0; j < N; j++) top[j] += val;
       }
       continue;
     }
-    if (i >= 0) HOLD[i].without = false;
-    const K = course(s, k),
+    const exDiv = dayDate && x.sym ? divOn(market.series(x.sym), dayDate) : 0,
+      adj = withoutDividend(raw, exDiv),
+      K = course(adj, N - 1, N),
+      V = course(v, N - 1, N);
+    bottom += q * adj.close * v.close;
+    for (let j = 0; j < N; j++) top[j] += q * K[j] * V[j];
+  }
+  if (!(bottom > 0)) return null;
+  const pct = new Float32Array(N);
+  for (let j = 0; j < N; j++) pct[j] = (top[j] / bottom - 1) * 100;
+  return hills(pct, N - 1);
+}
+/** The days the server has saved, [{day, stocks}], for the five ridges in the background. Each one goes to the ridge of its own date;
+    a day that is missing keeps its smooth ridge, and never borrows another day's curve */
+export function setPastCurves(saved) {
+  const dates = PAST.points.slice(-5).map((p) => p.date);
+  for (let k = 0; k < 5; k++) {
+    const date = dates[k - 5 + dates.length],
+      snap = date && saved?.find((c) => c?.day === date);
+    PAST_CURVES[k] = (snap && buildPastCurve(snap)) || fallbackCurve(k, FIVE_DAYS[k]);
+  }
+  return PAST_CURVES;
+}
+export function setRealDay(snap, h) {
+  const k = Math.min(N - 1, Math.max(0, Math.floor(tOf(h) * (N - 1)))),
+    A = snap.stocks,
+    dayDate = snap.day || TODAY,
+    none = Object.keys(A).length > 0,
+    top = new Float64Array(N),
+    land = new Float64Array(N);
+  let bottom = 0,
+    local = 0,
+    oB = 0,
+    oN = 0,
+    oWorth = 0;
+  real = true;
+  day.jit.fill(0);
+  day.held.fill(0);
+  const still = (a, x) => {
+    for (let j = 0; j < N; j++) a[j] += x;
+  };
+  /* what was sold off today is no longer owned, but the day still remembers how it went */
+  for (const x of [...RES.now, ...RES.earlier]) {
+    const trades = tradesOf(x, ALL_LINES, dayDate);
+    if (!x.quantity && !trades.length) continue;
+    const i = BIG.indexOf(x),
+      d = holdingDay(x, { stocks: A, market, day: dayDate, trades });
+    if (!d) continue;
+    bottom += d.before;
+    local += d.local;
+    if (i < 0 && x.quantity > 0 && !isHidden(x)) oWorth += d.worth;
+    if (d.without) {
+      still(top, d.now);
+      still(land, d.now);
+      still(day.held, d.worth);
+      if (i >= 0) {
+        day.path[i].fill(0);
+        HOLD[i].without = none || !x.sym;
+      } else if (x.quantity > 0 && !isHidden(x)) {
+        oB += d.before;
+        oN += d.now;
+      }
+      continue;
+    }
+    const { s, v, raw, old, fresh, oldSold, freshSold, buy, sell } = d,
+      K = course(s, k),
       V = course(v, k),
-      b = x.quantity * s.close * v.close;
-    if (i < 0) {
+      KL = course(s, k, N),
+      VL = course(v, k, N),
+      R = course(raw, k),
+      /* a trade enters the curve where the price was closest to it, so there is no cliff */
+      bought = fresh > 0 ? closestSlot(K, buy.own, k) : 0,
+      sold = oldSold > 0 || freshSold > 0 ? closestSlot(K, sell.own, k) : 0,
+      add = (to, K, V) => {
+        for (let j = 0; j < N; j++)
+          to[j] +=
+            old * K[j] * V[j] +
+            fresh * (j < bought ? buy.base : K[j] * V[j]) +
+            oldSold * (j < sold ? K[j] * V[j] : sell.base) +
+            freshSold * (j < sold ? buy.base : sell.base);
+      };
+    add(top, K, V);
+    add(land, KL, VL);
+    for (let j = 0; j < N; j++) day.held[j] += x.quantity * R[j] * V[j];
+    if (i >= 0) {
+      HOLD[i].without = false;
+      HOLD[i].prev = s.close;
+      for (let j = 0; j < N; j++) {
+        day.path[i][j] = (K[j] / s.close - 1) * 100;
+        day.price[i][j] = R[j];
+      }
+    } else if (x.quantity > 0) {
       smallWay.set(
         x,
         Array.from(K, (q) => (q / s.close - 1) * 100),
       );
-      oB += b;
-      oN += x.quantity * K[k] * V[k];
-    }
-    local += x.quantity * (s.price - s.close) * v.close;
-    bottom += b;
-    const KL = course(s, k, N),
-      VL = course(v, k, N);
-    for (let j = 0; j < N; j++) {
-      top[j] += x.quantity * K[j] * V[j];
-      land[j] += x.quantity * KL[j] * VL[j];
-    }
-    if (i >= 0) {
-      HOLD[i].prev = s.close;
-      for (let j = 0; j < N; j++) day.path[i][j] = (K[j] / s.close - 1) * 100;
+      if (!isHidden(x)) {
+        oB += old * s.close * v.close + fresh * buy.base;
+        oN += x.quantity * K[k] * V[k];
+      }
     }
   }
   if (OTHERS) {
-    OTHERS.value = oN;
-    OTHERS.share = oN / (top[k] || 1);
+    OTHERS.value = oWorth;
+    OTHERS.share = oWorth / (day.held[k] || 1);
     OTHERS.pct = oB > 0 ? (oN / oB - 1) * 100 : 0;
   }
   if (bottom > 0) {
@@ -480,6 +619,11 @@ export function setRealDay(snap, h) {
     );
   }
 }
+/** What the shares are worth at an hour. Not simply yesterday plus the day's result: what has been sold today is no longer in it, and a dividend has left the price */
+export const worthAt = (h) => (real ? samp(day.held, tOf(h) * (N - 1)) : PREV * (1 + dayPct(h) / 100));
+/** The price a share trades at */
+export const priceAt = (i, h) =>
+  real && !HOLD[i].without ? samp(day.price[i], tOf(h) * (N - 1)) : HOLD[i].prev * (1 + pctAt(i, h) / 100);
 /* the land as you see it: gaps in trading become an even slope, and jumps become hills instead of cliffs. The end at right now is untouched */
 function hills(a, k) {
   const r = new Float32Array(N);
@@ -501,7 +645,7 @@ function hills(a, k) {
    night: it is yesterday's good days that apply, because the new trading day has only just begun */
 export function stocksNow(h, night = false) {
   const k = Math.floor(tOf(h) * (N - 1));
-  return RES.now.map((x) => {
+  return VISIBLE.map((x) => {
     const i = BIG.indexOf(x),
       way = i >= 0 ? day.path[i] : real ? smallWay.get(x) : null,
       g = YESTERDAY.get(x) || 0,

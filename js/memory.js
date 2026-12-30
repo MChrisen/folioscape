@@ -2,6 +2,7 @@
 // Pure functions of the trades and the price history. Nothing here is ever stored, so the same trades and prices give the same
 // landscape after a restore, on another screen, and for someone who imports five years of trades today.
 import { tradingDay, plusDays } from './memory-days.js';
+import { divBetween } from './portfolio/prices.js';
 
 const DAY = 864e5;
 const between = (a, b) => (Date.parse(b) - Date.parse(a)) / DAY;
@@ -89,7 +90,8 @@ export function grove(stocks, today) {
 
 /* ---- what the portfolio was worth, day by day ---- */
 /** [{date, value, base, pct, level}] from the first trade to the last trading day before today.
-    value: that evening's value · base: the same shares at the close before, so pct is what the board showed that day · level: growth without deposits, 1 at the start.
+    value: that evening's value · base: value before that day's price move on prior-day shares, so deposits never look like milestones ·
+    pct & level: time-weighted return measured on prior-day holdings (aligned with week.js), 1 at the start.
     With daily prices for every stock there is a point per trading day (daily: true), otherwise one per week */
 export function history({ stocks, weeks, market, today }) {
   const priced = stocks.filter((s) => s.sym),
@@ -107,24 +109,31 @@ export function history({ stocks, weeks, market, today }) {
   const price = (s, d) => (s.sym ? (at(s.sym, d) || 0) * (rate(currency.get(s), d) || 0) : ownPrice(s, d));
   let level = 1,
     before = stocks.map(() => 0);
-  for (const date of dates) {
+  for (let idx = 0; idx < dates.length; idx++) {
+    const date = dates[idx],
+      prevDate = idx ? dates[idx - 1] : null,
+      heldDate = prevDate ? (daily ? plusDays(date, -1) : prevDate) : null;
     let value = 0,
-      base = 0,
       moved = 0,
       from = 0;
     stocks.forEach((s, i) => {
-      const n = owned(s, date),
-        p = n ? price(s, date) : 0,
-        old = n ? before[i] || price(s, points.at(-1)?.date || date) : 0;
-      value += n * p;
-      base += n * (old || p);
-      if (p && old) {
-        moved += n * p;
-        from += n * old;
+      const nEnd = owned(s, date),
+        nPrev = heldDate ? owned(s, heldDate) : 0,
+        p = nEnd || nPrev ? price(s, date) : 0,
+        old = nPrev ? before[i] || price(s, prevDate) : 0,
+        div =
+          nPrev && s.sym && prevDate
+            ? divBetween(market.series(s.sym), prevDate, date) * (rate(currency.get(s), date) || 0)
+            : 0;
+      value += nEnd * p;
+      if (nPrev && p && old) {
+        moved += nPrev * (p + div);
+        from += nPrev * old;
       }
       before[i] = p;
     });
-    const step = from ? moved / from : 1;
+    const step = from ? moved / from : 1,
+      base = Math.max(0, value - (moved - from));
     level *= step;
     points.push({ date, value, base, pct: (step - 1) * 100, level });
   }

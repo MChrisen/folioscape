@@ -1,5 +1,5 @@
 // The sky and the everyday coast. Builds directly on the first draft.
-import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, target } from './gl.js';
+import { gl, HEAD, QUAD, NOISE, DITHER, prog, progSoon, quad, target, viewSize } from './gl.js';
 import { BANK, NB, init as bankInit, drawBanks } from './clouds.js';
 import * as cumulus from './cumulus.js';
 import * as special from './special.js';
@@ -96,7 +96,7 @@ const COAST = () => {
     MOOD +
     STARS +
     GLOW +
-    `out vec4 o;uniform float uVegetation;uniform sampler2D uSky,uDay,uProf;uniform vec2 uRes,uSun;uniform vec3 uHor,uGlowC,uLand,uFar;uniform float uSpark,uChop,uBell,uSunk,uNow,uDrop,uH,uStrata,uGlow,uFade;uniform vec2 uMan;uniform float uWind,uThemeSum,uThemeCovers;/* the general earnings day: a level lake or plain between the far and the near ridges. x: its height over the horizon, y: how far the two near ridges sink, z: ripple */uniform vec3 uLake;float gLake=0.;/* the ripple of the lake at this point */uniform vec3 uMistColour;uniform float uCrest[5],uContribution[8];
+    `out vec4 o;uniform float uVegetation;uniform sampler2D uSky,uDay,uProf;uniform vec2 uRes,uSun;uniform vec3 uHor,uGlowC,uLand,uFar;uniform float uSpark,uChop,uBell,uClose,uSunk,uNow,uDrop,uH,uStrata,uGlow,uFade;uniform vec2 uMan;uniform float uWind,uThemeSum,uThemeCovers;/* the general earnings day: a level lake or plain between the far and the near ridges. x: its height over the horizon, y: how far the two near ridges sink, z: ripple */uniform vec3 uLake;float gLake=0.;/* the ripple of the lake at this point */uniform vec3 uMistColour;uniform float uCrest[5],uContribution[8];
 float cv(float t,int r){float f=clamp(t,0.,1.)*276.;int i=int(f);return mix(texelFetch(uDay,ivec2(i,r),0).r,texelFetch(uDay,ivec2(min(i+1,276),r),0).r,fract(f));}
 float lift(float v){return .066*v/(1.+abs(v)*.26);}/* the same formula as in man.js */
 vec4 P(float x,int r){return texture(uProf,vec2(x,(float(r)+.5)/${PH}.));}
@@ -117,6 +117,8 @@ float gx=(uv.x-uSun.x)*1.778;gx=exp(-gx*gx*2.2);float gl=1.-exp(-gx*uGlow*1.5);v
 for(int k=k0;k<5;k++){if(k==3&&k0<3){uv=u0;yy=uv.y-uH;${theme.call('behind', 'c', 'c,uv')}}float f=float(k);if(k>2)sk=uLake.y*(k==3?1.:.55);float d=(k<4?a[k]:a4)-sk-yy,bk=bl+.00055*(4.-f);if(d<-bk)continue;/* aerial perspective: the edge is softest at the back */float ds=(k<4?b[k]:b4)-sk-yy;
 vec3 air=mix(s.rgb,haze,.30+.10*f);vec3 t=mix(air,uFar,.16+.17*f);t=mix(t,mix(t,haze,.70),smoothstep(-.01,.085-.006*f,ds)*(.55+.62*vn(vec2(x*(3.1+f*.6)-uT*.008+f*5.,f*2.7+uT*.004))));
 t+=uGlowC*exp(-max(d,0.)*190.)*(gl*.030*f+uCrest[k]*(.05+.10*gl)*(.55+.45*uGlow)*(1.-uDown));/* a range with a light crest ended the day in the plus */
+float win=uSeason.x*uVegetation*(1.-smoothstep(.35,.80,uUp));if(win>.01){float cap=exp(-max(d,0.)*mix(44.,78.,f*.25))*(.55+.45*vn(vec2(x*(18.+f*5.)+f*3.1,f*4.7)));vec3 snowC=mix(mix(uFar,uHor,.58),mix(uHor,vec3(1.),.34),(.35+.65*gl)*(.4+.6*uSeasonStrength));t=mix(t,snowC,cap*win*(.22+.24*f*.25)*(1.-.55*uDown));}/* winter snow-dusted ridge crests */
+if(k>=3&&uSeason.w>.01){float aut=uSeason.w*uSeasonStrength*uVegetation*(1.-.45*uDown),belt=exp(-max(d,0.)*mix(22.,34.,f-3.))*(.55+.45*vn(vec2(x*(14.+f*3.)+f*2.3,f*5.1)));vec3 cop=mix(vec3(.58,.29,.14),mix(uHor,vec3(.82,.48,.22),.55),.42+.32*gl);t=mix(t,mix(t,cop,.62),belt*aut*(k==4?.36:.26));}/* autumn copper haze on tree-lined ridges */
 if(uUp>.001)t=plusRidge(t,uv,d,f);if(uDown>.001)t=minusRidge(t,uv,d,f);c=mix(c,t,smoothstep(-bk,bk,d));}${F.over}return c;}
 void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 c=uLand;float H=uH;
 /* e: the distance to right now. The land runs all the way to the right edge, and the layers go with it */
@@ -130,18 +132,29 @@ y0=mix(y0,uMan.y,exp(-pow((uv.x-uMan.x)*62.,2.)));/* a small level patch for the
 float yc=H+y0-uDrop,dp=yc-uv.y;
 float g1=exp(-e*e*(e<0.?30.:900.)),g2=exp(-e*e*(e<0.?26.:120.));/* the light gathers in towards right now and lets go just after */
 float large=smoothstep(.55,1.,uUp);vec3 lc0=mix(mix(uGlowC,vec3(1.,.97,.92),.24*(1.-large)),mix(uGlowC,uHor,.35),uSunk);lc0=mix(lc0,lc0*lc0,.45*large);/* the light of the edge: the glow's own colour, a shade lighter */
-/* what lies hidden under land is not computed */
+/* what lies hidden under land is not computed; scene() is called once to keep ANGLE/FXC HLSL size halved on Windows */
 if(dp<.006||uSunk>.01){
-if(uv.y>H)c=scene(uv,.0008);else{float d=H-uv.y,z=1./(d+.045);float w=vn(vec2(uv.x*z*1.7+uT*.10,z*5.+uT*.42))*.6+vn(vec2(uv.x*z*4.-uT*.16,z*11.+uT*.6))*.4-.5;
-w*=uChop*(.25+.75*smoothstep(0.,.07,d));c=scene(vec2(uv.x+w*.024*(.3+d*3.),H+d*.9+w*.045*min(1.,d*8.)),.0015+.10*min(d,.25))*(.92-.30*d);c=mix(c,mix(uLand,uFar,.42),smoothstep(.0,.27,d)*.72)+w*.040*uHor;
+float d=0.,w=0.;vec2 suv=uv;float sbl=.0008;
+if(uv.y<=H){d=H-uv.y;float z=1./(d+.045);w=vn(vec2(uv.x*z*1.7+uT*.10,z*5.+uT*.42))*.6+vn(vec2(uv.x*z*4.-uT*.16,z*11.+uT*.6))*.4-.5;
+w*=uChop*(.25+.75*smoothstep(0.,.07,d));suv=vec2(uv.x+w*.024*(.3+d*3.),H+d*.9+w*.045*min(1.,d*8.));sbl=.0015+.10*min(d,.25);}
+c=scene(suv,sbl);
+if(uv.y<=H){c=mix(c*(.92-.30*d),mix(uLand,uFar,.42),smoothstep(.0,.27,d)*.72)+w*.040*uHor;
 /* a quiet, broken gleam on the water below the glow */
-float bx=(uv.x-uSun.x)*1.778;c+=uGlowC*exp(-bx*bx*(5.+d*10.))*smoothstep(-.10,.30,w)*exp(-d*7.)*smoothstep(0.,.02,d)*.22*uGlow;${theme.call('water', 'c', 'c,uv')}}}
+float bx=(uv.x-uSun.x)*1.778;c+=uGlowC*exp(-bx*bx*(5.+d*10.))*smoothstep(-.10,.30,w)*exp(-d*7.)*smoothstep(0.,.02,d)*.22*uGlow;
+/* subtle short-lived rain rings on sunken water */
+if(uDown>.27&&uv.y<H&&dp<0.&&uSpecial.w<.99){float rings=0.,rw=smoothstep(.27,.62,uDown)*(1.-uSpecial.w)*smoothstep(0.,.025,d)*smoothstep(.38,.08,d);
+ for(int li=0;li<2;li++){float fl=float(li),sc=li==0?10.5:17.,cyc0=li==0?1.8:1.4;vec2 gp=vec2(uv.x*1.778,d*3.8)*sc+vec2(fl*4.3,fl*7.1),id=floor(gp),fr=fract(gp)-.5;
+  float sd=h(id+fl*37.3);if(sd<.45)continue;float cyc=cyc0+1.1*h(id+11.7),ph=fract(uT/cyc+sd*7.3);vec2 cen=(vec2(h(id+3.1),h(id+9.7))-.5)*.24;
+  float rad=length(fr-cen),r0=ph*.36,life=smoothstep(0.,.08,ph)*pow(1.-ph,1.8);
+  rings+=(exp(-pow((rad-r0)*34.,2.))+.45*exp(-pow((rad-r0*.62)*42.,2.))*smoothstep(.15,.4,ph))*life*smoothstep(.38,.30,rad)*(li==0?1.:.72);}
+ c+=mix(uHor,uStormStripe,.55)*rings*rw*.16;}${theme.call('water', 'c', 'c,uv')}}}
 float in_=smoothstep(-.0009,.0009,dp);
 /* grass along the edge: blade by blade, bent by the wind, in tufts. It is part of the land and gets the same colour as the edge beneath it */
 float gt=0.;{float gh=-dp;if(uVegetation>.02&&gh>-.002&&gh<.0175*uVegetation){float g=0.;for(int k=0;k<3;k++){float K=float(k),n=k==0?780.:k==1?640.:520.,X=uv.x*n;for(int j=-2;j<=2;j++){float i=floor(X)+float(j),a=h(vec2(i,4.+K)),b=h(vec2(i+17.,9.+K));
  float tue=smoothstep(.30,.78,vn(vec2(i/n*27.,61.+K*3.))),H1=(k==0?.0042:k==1?.0080:.0122)*(.30+.70*b*b)*(.22+.78*tue)*(k==2?step(.38,a):1.);float t=clamp(gh/H1,0.,1.);if(gh>H1)continue;
  float bl=(a-.5)*1.8+uWind*(.7+.4*sin(uT*(1.3+uWind*.9)+i/n*38.+b*1.6))*(k==0?1.:2.1),dx=abs(X-(i+.5+(b-.5)*.9)-bl*t*t);g=max(g,smoothstep(.62,.18,dx/(.98-.90*sqrt(t)))*uVegetation);gt=max(gt,t*step(dx,.5));}}
  in_=max(in_,g);}}
+float rim=mix(.20,1.,smoothstep(.05,.55,uGlow)),sp=uSpark*rim;
 if(in_>0.){dp=max(dp,0.);vec3 L=mix(uLand*1.75+uHor*.15,uLand,smoothstep(0.,.19,dp));
  if(uStrata>.01){/* one soil layer per stock: the thickness is its share. The layer lights up when the price moves */
   float s=1.-dp/(yc+uDrop-(H-.236));/* 0 = the bottom, 1 = the surface. Neighbouring layers share exactly the same edge */
@@ -157,11 +170,11 @@ if(in_>0.){dp=max(dp,0.);vec3 L=mix(uLand*1.75+uHor*.15,uLand,smoothstep(0.,.19,
   vec3 S=mix(uLand,mix(uLand*1.35,mix(uHor,uFar,.62),.46),clamp(tone,0.,1.));
   L=mix(L,mix(uLand,S,smoothstep(-.04,.34,s)),uStrata);
   if(seam>0.)L+=uGlowC*min(seam,1.)*.19*smoothstep(.55,1.,uUp)*exp(-e*e*(e<0.?5.:30.))*smoothstep(.12,.45,s);/* on the really big days the light runs in between the layers */}
- /* the glow falls in over the edge and down into the ground */
- float hush=1.-.10*uSunk;vec3 lc=lc0;float p=max(dp,0.);
+ /* the glow falls in over the edge and down into the ground; damped at low uGlow so dark storms never get a spotlight */
+ float hush=1.-.10*uSunk,su=uSunk*rim;vec3 lc=lc0;float p=max(dp,0.);
  float ps=max(0.,H+lift(kp.z)-uDrop-uv.y+.003);/* the gleam follows the curve without jags, so that it does not get stripes */
- float edge=exp(-p*(620.-340.*g1))*(.18+.80*g1)+exp(-ps*mix(70.,38.,uSunk))*(.28+.24*uSunk)*g1;
- L=mix(L,lc,clamp(edge*hush*uSpark*1.25,0.,.94)*(1.-.22*large))+lc*exp(-ps*15.)*.10*g2*uSpark;
+ float edge=exp(-p*(620.-340.*g1))*(.18+.80*g1)+exp(-ps*mix(70.,38.,su))*(.28+.24*su)*g1;
+ L=mix(L,lc,clamp(edge*hush*sp*1.25,0.,.94)*(1.-.22*large))+lc*exp(-ps*15.)*.10*g2*sp;
  /* below yesterday's close the land lies under the surface of the sea */
  float sea=uSunk*smoothstep(H+.001,H-.004,uv.y);L=mix(L,mix(L,mix(c,uHor*.35+uFar*.35,.65),.20)+uHor*(vn(vec2(uv.x*60.+uT*.3,uv.y*150.-uT*.2))-.5)*.05*exp(-dp*14.),sea);if(uUp>.001){/* above yesterday's close the land is light and lets the light through. Below it, it lies in shadow. The boundary is the close itself */
   float hh=max(yc-H,.010),tt=clamp((uv.y-H)/hh,0.,1.),st=smoothstep(0.,.75,sqrt(uUp)),x2=e*1.778,nr=exp(-x2*x2*(e<0.?1.1:3.));
@@ -171,14 +184,26 @@ if(in_>0.){dp=max(dp,0.);vec3 L=mix(uLand*1.75+uHor*.15,uLand,smoothstep(0.,.19,
  if(uVegetation>.01)L=seasonLand(L,uv,dp,e);if(uVegetation>.01)L=meadowLand(L,uv,dp,yc,e,lc0);if(uDown>.001)L=minusLand(L,uv,dp);
  ${theme.call('land', 'L', 'L,uv,dp')}
  if(uSpecial.w>.004){float sn=exp(-max(0.,ps-.004)*(70.+60.*vn(vec2(uv.x*31.,83.))))*uSpecial.w;L=mix(L,mix(mix(uHor,vec3(1.),.42),L,.12),sn*.66);}
- L=mix(L,mix(mix(uLand*1.1,uLeaf*.9,uMeadow*.9),L,.45),smoothstep(0.,.45,gt)*(1.-.75*g1));L=mix(L,lc0,gt*gt*g2*.55*uSpark);/* the tips catch the light */
+ L=mix(L,mix(mix(uLand*1.1,uLeaf*.9,uMeadow*.9),L,.45),smoothstep(0.,.45,gt)*(1.-.75*g1));L=mix(L,lc0,gt*gt*g2*.55*sp);/* the tips catch the light */
+ /* written day (left of man) vs unwritten future (right of man): a whisper-thin cool silver veil over the unwritten hills */
+ float fut=smoothstep(.01,.14,e)*(1.-uThemeCovers);
+ if(fut>.001){float fl=dot(L,vec3(.2126,.7152,.0722)),hLum=dot(uHor,vec3(.2126,.7152,.0722));
+  vec3 coolVeil=mix(uHor,uFar,.35)*vec3(.95,.99,1.06)+vec3(.02,.03,.045)*smoothstep(.15,.65,hLum);
+  L=mix(L,vec3(fl),fut*.14*(1.-.5*uSunk));
+  float veilA=fut*mix(.15,.04,smoothstep(.0,.22,dp))*(.45+.55*rim)*(1.-.35*uDown);
+  L=mix(L,mix(L,coolVeil,.55),veilA);}
+ else{float past=smoothstep(.02,-.12,e)*(1.-uThemeCovers);L+=uGlowC*.008*rim*exp(-dp*18.)*past*(1.-uDown);}
  c=mix(c,L,in_);dp=yc-uv.y;}
 /* the air just above the edge lifts a little where the day has got to */
-c+=lc0*(exp(-abs(dp)*34.)*.13+exp(-abs(dp)*90.)*.16*uSunk*smoothstep(-.06,.06,-dp+.03))*g2*uSpark;
+c+=lc0*(exp(-abs(dp)*34.)*.13+exp(-abs(dp)*90.)*.16*uSunk*rim*smoothstep(-.06,.06,-dp+.03))*g2*sp;
 if(uBell>0.){/* the exchange opens: the glow spreads along the horizon in towards right now, lifts the whole morning and settles */
  float b=smoothstep(0.,.62,uBell),r=(1.-b)*1.05,a=abs(e)-r;float bg=smoothstep(-.42,0.,-abs(a))*smoothstep(0.,.10,uBell)*smoothstep(.80,.50,uBell);
  float op=smoothstep(.35,.66,uBell)*smoothstep(1.,.66,uBell),h=uv.y-max(yc,H);
  float k=bg*(exp(-abs(h)*48.)*.16+exp(-abs(h)*300.)*.20)+op*glow(vec2(uv.x,H+abs(uv.y-H)),vec2(uNow,H))*(h>0.?.72:.20);c=mix(c,mix(lc0,vec3(1.,.98,.94),.35),min(k*1.15,.85));}
+if(uClose>0.){/* market close: a calm 8-second exhale — the horizon glow gently swells around right now and widens softly into evening */
+ float env=smoothstep(0.,.32,uClose)*smoothstep(1.,.22,uClose),ex=exp(-e*e*mix(5.5,.85,smoothstep(0.,1.,uClose))),hh=uv.y-max(yc,H);
+ float band=exp(-abs(hh)*mix(16.,28.,uClose))*(hh>0.?.22:.07)+exp(-abs(hh)*95.)*.08;
+ c=mix(c,mix(lc0,uHor,.35),min(env*ex*band*(.55+.45*rim),.28));}
 if(uSpecial.z>.004&&dp<0.)c=waterspout(c,uv);c=fogLayer(c,uv,yc);if(uSpecial.w>.004){float a=max(smoothstep(.12,.40,uDown),uChristmas*.62)*uSpecial.w;if(a>.004)c=mix(c,mix(uHor,vec3(1.),.72),min(snow(uv),1.)*a*.80);}if(uSeason.w>.05)c=seasonAir(c,uv);if(uUp>.001)c=plusAir(c,uv,yc);if(uDown>.001)c=minusAir(c,uv,yc);
 ${theme.call('air', 'c', 'c,uv,yc')}
 c=mix(uLand,c,smoothstep(.12,.30,uv.y)*.94+.06*smoothstep(0.,.13,uv.y));
@@ -189,9 +214,29 @@ o=vec4(c+${DITHER},uFade);}`
 };
 let S, C, B, tgt, prof;
 /* also called when the demo adds the general slots */
+let coming = null;
+const swap = (sky, coast) => {
+  S?.drop?.();
+  C?.drop?.();
+  S = sky;
+  C = coast;
+};
 export function build() {
-  S = prog(QUAD, SKY());
-  C = prog(QUAD, COAST());
+  coming?.forEach((p) => p.drop());
+  coming = null;
+  swap(prog(QUAD, SKY()), prog(QUAD, COAST()));
+}
+/* a stock comes to visit in the middle of the day: its shaders are compiled behind the scenes, and the old ones draw until they are finished */
+export function buildSoon() {
+  coming?.forEach((p) => p.drop());
+  coming = [progSoon(QUAD, SKY()), progSoon(QUAD, COAST())];
+}
+export function built() {
+  if (!coming) return true;
+  if (!coming.every((p) => p.ready())) return false;
+  swap(...coming.map((p) => p.take()));
+  coming = null;
+  return true;
 }
 export function init() {
   bankInit();
@@ -199,18 +244,20 @@ export function init() {
   plate.init();
   build();
   B = prog(QUAD, PROFILE);
-  tgt = target(1, 960, 540);
-  prof = target(3, PW, PH);
+  tgt = target(1, 960, 540, { float: false });
+  prof = target(3, PW, PH, { float: true });
 }
 export function drawSky(u) {
   if (u.uBase) drawBanks(u);
-  if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo) };
+  if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo, u.sync) };
+  plate.update(u.sync);
   gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.f);
   gl.viewport(0, 0, tgt.w, tgt.h);
   S({ uBank: 5, ...theme.PLATES, uProf: 3, ...u, uRes: [tgt.w, tgt.h] });
   quad();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, 1920, 1080);
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
 }
 /* drawn before the sky, which needs to know where the farthest ridge is */
 export function drawProfile(u) {
@@ -220,19 +267,23 @@ export function drawProfile(u) {
   B({ uDay: 0, uCut: u.uCut, uVegetation: u.uForest ?? 1 });
   quad();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, 1920, 1080);
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
 }
 export function drawCoast(u) {
+  const [vw, vh] = viewSize();
+  gl.viewport(0, 0, vw, vh);
   C({
     ...theme.PLATES,
     uMeadowPlate: 10,
     uVegetation: 1,
     uLake: [0, 0, 0],
+    uClose: 0,
     ...u,
     uSky: 1,
     uDay: 0,
     uProf: 3,
-    uRes: [1920, 1080],
+    uRes: [vw, vh],
   });
   quad();
 }
