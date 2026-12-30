@@ -12,7 +12,7 @@ const weekday = (d) => {
   return Math.floor(n / 7) * 5 + Math.min(4, ((n % 7) + 7) % 7);
 };
 const perWeekday = (l) => {
-  const D = l.filter((x) => x[0] >= '2020-08-03');
+  const D = l.filter((x) => x[0]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   if (!D.length) return undefined;
   const from = weekday(D[0][0]),
     c = [];
@@ -20,6 +20,20 @@ const perWeekday = (l) => {
   for (let i = 1; i < c.length; i++) c[i] ??= c[i - 1];
   return { from, c };
 };
+/** Dividend per share in the stock's currency on ex-dividend date `date`, or 0 */
+export function divOn(series, date) {
+  if (!series?.div?.length || !date) return 0;
+  let sum = 0;
+  for (const [d, a] of series.div) if (d === date && Number.isFinite(a) && a > 0) sum += a;
+  return sum;
+}
+/** Sum of dividends per share with ex-dividend date strictly after `after` and on or before `to` */
+export function divBetween(series, after, to) {
+  if (!series?.div?.length || !after || !to) return 0;
+  let sum = 0;
+  for (const [d, a] of series.div) if (d > after && d <= to && Number.isFinite(a) && a > 0) sum += a;
+  return sum;
+}
 export const EARLIEST = 1596412800; /* that Monday in seconds; this is where fetching starts */
 /* A week from Yahoo begins at midnight on the exchange, in summer or winter time as it was then. gmtoffset is only the offset of today:
    with it the summer's weeks begin on a Sunday when they are fetched in winter, and land a week too early */
@@ -46,19 +60,23 @@ export function parse(week, day) {
     k = [],
     t = r.timestamp || [],
     c = r.indicators?.quote?.[0]?.close || [];
-  let from = null;
+  const pts = [];
   t.forEach((s, i) => {
     if (c[i] == null) return;
-    const u = weekNr(dayOf(s));
-    if (u < 0) return;
-    from ??= u;
-    k[u - from] = rounded(c[i]);
+    pts.push([weekNr(dayOf(s)), rounded(c[i])]);
   });
+  const from = pts.length ? Math.min(...pts.map((p) => p[0])) : null;
+  for (const [u, v] of pts) k[u - from] = v;
   for (let i = 1; i < k.length; i++) k[i] ??= k[i - 1];
   const s = Object.values(r.events?.splits || {})
     .map((e) => [dayOf(e.date), +(e.numerator / e.denominator).toPrecision(8)])
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const D = day?.chart?.result?.[0],
+    rawDiv = { ...(r.events?.dividends || {}), ...(D?.events?.dividends || {}) },
+    div = Object.values(rawDiv)
+      .filter((e) => e?.date != null && Number.isFinite(e.amount) && e.amount > 0)
+      .map((e) => [dayOf(e.date), rounded(e.amount)])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
     dc = (D?.indicators?.quote?.[0]?.close || []).map((x, i) => [dayOf(D.timestamp[i]), x]).filter((x) => x[1] != null),
     close = [...new Map(dc)],
     last = rounded(m.regularMarketPrice ?? close.at(-1)?.[1]),
@@ -77,6 +95,7 @@ export function parse(week, day) {
     from: from ?? weekNr(date),
     k,
     s,
+    ...(div.length ? { div } : {}),
     d,
     days: close.slice(-12).map((x) => x[0]) /* the dates of the last closes in d, see week.js */,
     spread,
@@ -180,10 +199,12 @@ export class Market {
   }
   weeks(from) {
     /* without a single price yet the history ends this week */
-    const ends = [...this.a.values()].map((a) => a.from + a.k.length - 1),
+    const vals = [...this.a.values()].filter((a) => a.k?.length),
+      ends = vals.map((a) => a.from + a.k.length - 1),
       to = ends.length ? Math.max(...ends) : weekNr(iso(Date.now())),
+      start = from ? weekNr(from) : vals.length ? Math.min(0, ...vals.map((a) => a.from)) : 0,
       out = [];
-    for (let i = Math.max(0, weekNr(from || '2020-08-03')); i <= to; i++) out.push(fridayOf(i));
+    for (let i = start; i <= to; i++) out.push(fridayOf(i));
     return out;
   }
 }

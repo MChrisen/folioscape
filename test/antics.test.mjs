@@ -33,7 +33,11 @@ const man = await import('../js/man.js'),
   { SEQUENCES } = await import('../js/sequences.js'),
   { newWishes } = await import('../js/sequence.js'),
   own = (
-    await Promise.all(['tesla', 'spacex', 'palantir', 'anthropic'].map((x) => import(`../js/themes/${x}.js`)))
+    await Promise.all(
+      ['tesla', 'spacex', 'palantir', 'anthropic', 'apple', 'nvidia', 'google', 'amazon'].map(
+        (x) => import(`../js/themes/${x}.js`),
+      ),
+    )
   ).flatMap((m) => m.default.sequences.map((q) => ({ ...q, theme: m.default.id })));
 
 const light = { hor: [0.8, 0.7, 0.6], top: [0.2, 0.3, 0.6], land: [0.2, 0.3, 0.2], glow: [1, 0.8, 0.5], wind: 0.4 };

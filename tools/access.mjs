@@ -14,6 +14,47 @@ const COOKIE = 'board_key',
       scrypt(pin.normalize('NFC'), Buffer.from(salt, 'hex'), 32, COST, (e, k) => (e ? no(e) : ok(k))),
     ),
   digest = (s) => createHash('sha256').update(s).digest('hex');
+const isPrivateIpv4 = (s) => {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+    if (!m) return false;
+    const p = m.slice(1);
+    if (p.some((x) => (x.length > 1 && x.startsWith('0')) || +x > 255)) return false;
+    const [a, b] = p.map(Number);
+    return (
+      a === 127 ||
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    );
+  },
+  /* names only a home network or Tailscale can answer for: raspberrypi, pi.local, pi.lan, pi.fritz.box, pi.tail1234.ts.net */
+  LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',
+  LOCAL_NAME = new RegExp(
+    `^(?=.*[a-z])${LABEL}(?:(?:\\.${LABEL})*\\.(?:local|lan|home|internal|home\\.arpa|fritz\\.box|ts\\.net))?$`,
+  ),
+  validPort = (p) => p === undefined || (+p >= 1 && +p <= 65535);
+/** Only this machine, the home network, Tailscale (100.64-127.*), and names that cannot belong to a page on the internet */
+export function isLocalHost(h) {
+  if (typeof h !== 'string') return false;
+  const raw = h.trim().toLowerCase();
+  if (!raw) return false;
+  if (raw.startsWith('[')) {
+    const m = /^\[([^\]]+)\](?::(\d{1,5}))?$/.exec(raw);
+    if (!m || !validPort(m[2])) return false;
+    const ip6 = m[1];
+    return ip6 === '::1' || (ip6.startsWith('::ffff:') && isPrivateIpv4(ip6.slice(7)));
+  }
+  if (raw === '::1') return true;
+  if (raw.startsWith('::ffff:')) {
+    const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)(?::(\d{1,5}))?$/.exec(raw);
+    return !!m && validPort(m[2]) && isPrivateIpv4(m[1]);
+  }
+  const m = /^([^:\s/?#@]+)(?::(\d{1,5}))?$/.exec(raw);
+  if (!m || !validPort(m[2])) return false;
+  const host = m[1];
+  return host === 'localhost' || isPrivateIpv4(host) || LOCAL_NAME.test(host);
+}
 /** Is it the machine itself that is asking? A proxy on the machine speaks for someone else, so it does not count */
 export const isLocal = (q) =>
   /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(q.socket.remoteAddress || '') &&
@@ -88,6 +129,18 @@ export async function createAccess(dir, { now = Date.now } = {}) {
       key(r);
       await save();
       broken = false;
+    },
+    /** Invalidates all other signed-in devices and issues a fresh cookie so the caller stays signed in */
+    clear(r) {
+      const job = queue.then(async () => {
+        if (!a) return false;
+        a.devices = [];
+        key(r);
+        await save();
+        return true;
+      });
+      queue = job.catch(() => {});
+      return job;
     },
     forget() {
       a = null;

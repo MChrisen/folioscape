@@ -79,7 +79,7 @@ export function gardener(k, x, sd, alpha) {
     alpha,
     behind: true,
     edge: 0.6,
-    key: 'g' + sd + (k.christmas ? 'r' : '') + step,
+    key: 'g' + sd + (k.snow || k.christmas ? 'r' : '') + step,
     draw: (o) => {
       const q = V.pose('stand'),
         r = structuredClone({ ...q, ...STAND }),
@@ -96,7 +96,7 @@ export function gardener(k, x, sd, alpha) {
       o.c.save();
       o.c.translate(sd * 32, 0);
       o.c.scale(1.28, 1.28);
-      tree(o, k.christmas ? 1 : 0);
+      tree(o, k.snow || k.christmas ? 1 : 0);
       o.c.restore();
       r['elbow' + n] = [mix(r['elbow' + n][0], sd * 15.5, v), mix(r['elbow' + n][1], 55, v)];
       r['hand' + n] = [mix(r['hand' + n][0], sd * (21 + correct), v), mix(r['hand' + n][1], 64 + correct * 2.2, v)];

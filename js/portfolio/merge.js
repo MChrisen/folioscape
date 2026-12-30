@@ -55,6 +55,8 @@ export function merge(from, mine, theirs) {
       manual: [...C.values()],
       corrections,
       earnings: map('earnings', from.earnings, mine.earnings, theirs.earnings),
+      hidden: map('hidden', from.hidden, mine.hidden, theirs.hidden),
+      labels: map('labels', from.labels, mine.labels, theirs.labels),
       mappings: map('mappings', from.mappings, mine.mappings, theirs.mappings, false),
     },
     clashes,

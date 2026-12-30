@@ -101,7 +101,8 @@ body {
   justify-content: flex-end;
   align-items: flex-end;
   box-sizing: border-box;
-  height: 45px;
+  min-height: 45px;
+  padding-top: 6px;
   padding-bottom: 11px;
 }
 #special .logo + .logo {
@@ -133,15 +134,11 @@ body {
 #ui > * {
   position: absolute;
 }
-/* rolling numbers */
+/* rolling numbers: only actively rolling digit reels are edge-masked so commas and resting digits stay crisp */
 .odo {
   display: inline-flex;
   line-height: 1.12;
-  padding-bottom: 0.1em;
-  margin-bottom: -0.1em;
   white-space: pre;
-  -webkit-mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
-  mask-image: linear-gradient(transparent 0.01em, #000 0.19em, #000 1.02em, transparent 1.2em);
 }
 .odo .d {
   display: block;
@@ -149,14 +146,23 @@ body {
   overflow: hidden;
   transition: width 0.4s;
 }
+.odo .d.roll {
+  -webkit-mask-image: linear-gradient(transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(transparent 0%, #000 12%, #000 88%, transparent 100%);
+}
 .odo .d i {
-  display: block;
+  display: flex;
+  flex-direction: column;
   font-style: normal;
-  white-space: pre;
   text-align: center;
   width: 1em;
   margin-left: calc(50% - 0.5em);
-  will-change: transform;
+}
+.odo .d i > span {
+  display: block;
+  flex: none;
+  height: 1.12em;
+  line-height: 1.12em;
 }
 .row {
   display: flex;
@@ -189,11 +195,22 @@ body {
 }
 .cols {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  align-items: end;
   gap: 0 20px;
   left: 72px;
   right: 72px;
   color: var(--ink2);
+}
+.cols .col-name {
+  opacity: 0.92;
+  letter-spacing: 0.03em;
+}
+.cols .col-price {
+  opacity: 0.86;
+}
+body.tv .cols {
+  left: 96px;
+  right: 96px;
 }
 /* a holding without a price today says so, instead of 0,00 % */
 .none {
@@ -382,6 +399,18 @@ summary:focus-visible,
   color: #a3a49f;
   font-size: 15px;
 }
+/* Local server: always render pure full-viewport board from first paint, never flash demo controls */
+html[data-server] body:has(#frame) {
+  overflow: hidden;
+}
+html[data-server] main {
+  display: none !important;
+}
+html[data-server] #frame {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
 /* fill the window when true full screen is not possible */
 body.fill {
   overflow: hidden;
@@ -443,4 +472,70 @@ body.fill #frame {
 }
 .sr > span {
   font-weight: 500;
+}
+/* TV mode: calm QR setup/settings card inside the 5% overscan safe-area, clear of clock and columns */
+#tvCard {
+  position: absolute;
+  right: 96px;
+  top: 340px;
+  z-index: 15;
+  width: 300px;
+  padding: 20px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  color: #ecebe7;
+  background: rgba(10, 16, 28, 0.82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s ease;
+}
+#tvCard.shown {
+  opacity: 1;
+  transform: none;
+}
+#tvCard .tv-title {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+#tvCard .tv-qr {
+  display: flex;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+#tvCard .tv-qr svg {
+  display: block;
+  width: 152px;
+  height: 152px;
+}
+#tvCard .tv-url {
+  font:
+    500 15px/1.3 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: rgba(236, 235, 231, 0.92);
+  word-break: break-all;
+}
+#tvCard .tv-hint {
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgba(236, 235, 231, 0.72);
+}
+@media (prefers-reduced-motion: reduce) {
+  #tvCard {
+    transition: none;
+    transform: none;
+  }
 }

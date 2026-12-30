@@ -81,6 +81,13 @@ const NAMES = {
   },
   EASTER = { MT: -3, GF: -2, EM: 1, AD: 39, AF: 40, WM: 50 };
 export const market = (code) => M[code] || null;
+export const MARKET_CHOICES = ['US', 'CO', 'ST', 'OL', 'HE', 'DE', 'L', 'PA', 'AS'];
+/** Exchange code for one symbol (e.g. 'CO' for NOVO-B.CO), or null for US / unknown */
+export function marketOfSymbol(sym) {
+  if (!sym || /=X$|-(USD|EUR|DKK)$/.test(sym)) return null;
+  const c = sym.match(/\.([A-Z]+)$/)?.[1];
+  return c && M[c] ? c : null;
+}
 /** the closed days of a year, {date: which holiday}. easter: Easter Sunday that year */
 export function closedDays(code, y, easter) {
   const o = {};
@@ -105,16 +112,22 @@ export function closedDays(code, y, easter) {
   }
   return o;
 }
-/** Which market do the holdings follow? [[symbol, value], …] → a code from the list above, or null for New York. One US stock is enough for New York;
-    a portfolio with none follows the market where most of its value is. Currencies and coins have no say */
+/** Which market do the holdings follow by default? [[symbol, value], …] → a code from the list above, or null for New York.
+    The exchange with the largest share of portfolio value wins (ties prefer New York). Currencies and coins have no say */
 export function marketOf(list) {
   const sum = {};
   for (const [s, v] of list) {
     if (!s || /=X$|-(USD|EUR|DKK)$/.test(s)) continue;
-    const c = s.match(/\.([A-Z]+)$/)?.[1];
-    if (!c) return null;
-    sum[c] = (sum[c] || 0) + (v || 0);
+    const c = marketOfSymbol(s),
+      key = c || 'US';
+    sum[key] = (sum[key] || 0) + (v > 0 ? v : 0);
   }
-  const top = Object.entries(sum).sort((a, b) => b[1] - a[1])[0]?.[0];
-  return M[top] ? top : null;
+  const top = Object.entries(sum).sort((a, b) => b[1] - a[1] || (a[0] === 'US' ? -1 : b[0] === 'US' ? 1 : 0))[0]?.[0];
+  return top && top !== 'US' && M[top] ? top : null;
+}
+/** Resolves an explicit market preference ('US', exchange code, or null for automatic largest share) to a market code or null for New York */
+export function resolveMarket(choice, list = []) {
+  if (choice === 'US') return null;
+  if (choice && M[choice]) return choice;
+  return marketOf(list);
 }

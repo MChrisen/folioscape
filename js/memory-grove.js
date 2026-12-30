@@ -75,6 +75,7 @@ export const depthAt = (place) => SPOTS[place][1];
 
 /** list: [{id, seed, kind, height, place}]. Painted again only when a tree has come, gone or grown */
 export function plant(list) {
+  if (!gl) return;
   trees = list.slice().sort((a, b) => SPOTS[b.place][1] - SPOTS[a.place][1]);
   const key = trees.map((t) => [t.id, t.place, t.height.toFixed(1), t.kind].join()).join('|');
   if (key === painted) return;
@@ -131,7 +132,7 @@ const edge = new Float32Array(POINTS),
 /** u: the uniforms of the hour · landY(x): the brow of the land in pixels from the bottom · fade · grown(id): 0-1 while a tree is being planted
     camp: {x, on} the night camp the trees give way to. While on goes from 0 to 1, a tree that has to move goes out of sight and comes back in its other place */
 export function drawGrove(u, landY, fade, grown, camp) {
-  if (!trees.length || fade < 0.004) return;
+  if (!gl || !trees.length || fade < 0.004) return;
   for (let i = 0; i < POINTS; i++) edge[i] = landY(LEFT + i * STEP);
   gl.activeTexture(gl.TEXTURE0 + UNIT);
   gl.bindTexture(gl.TEXTURE_2D, texture);

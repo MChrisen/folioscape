@@ -1,0 +1,19 @@
+{
+  "name": "folioscape",
+  "version": "1.0.0",
+  "description": "Your stock portfolio as a living landscape on the wall.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "folioscape": "./server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "open": "node server.mjs --open",
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": "https://github.com/MChrisen/folioscape"
+}

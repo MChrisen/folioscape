@@ -48,6 +48,10 @@ A stock reporting earnings changes the whole landscape for the day. A stock up a
 | Tesla | A green future with Terafab, robotaxis and Optimus | Optimus and a Cybercab |
 | Palantir | A mountain range under surveillance | A drone |
 | Anthropic | Layers of warm paper and dandelions | A folded paper bird and dandelion seeds |
+| Apple | An orchard valley with Apple Park, the Steve Jobs Theater and an apple tree | A blooming apple tree |
+| NVIDIA | Emerald hills of large facets, Endeavor and Voyager, and light through a prism | The floating prism and its light |
+| Alphabet / Google | The Bay View campus by the wetlands, a Waymo and a Loon balloon | A Waymo and a balloon |
+| Amazon | The Seattle waterfront with The Spheres, a delivery van and a drone | A delivery van and a drone |
 
 **Every other company** gets a landscape for its industry: still water in the valley and a motif in the mist. There are ten, among them basalt columns for chips, white terraces for health, wind turbines for energy and harbour cranes for industry. The industry is looked up automatically.
 
@@ -71,7 +75,8 @@ Set these as environment variables.
 | `FOLIOSCAPE_DATA` | `~/.folioscape` | Where the portfolio is stored. It must be outside the project folder |
 | `FOLIOSCAPE_NOW` | now | Replay a past trading day from this moment, for example `2026-12-23T14:00Z` |
 | `FOLIOSCAPE_SPEED` | `1` | How fast the replay runs. `60` turns an hour into a minute |
+| `FOLIOSCAPE_OPEN` | off | Set to `1` (or pass `--open`) to open the board in the default browser, reusing an already running server |
 
 ## Try any moment
 
-Without a portfolio, the buttons under the board play an ordinary day in short clips, and change the time of day and the result. Seasons, themes and rare events are under **More to try**. The same can be done from the address, for example `?time=evening&result=5&lang=en`.
+Without a portfolio, the buttons under the board play an ordinary day in short clips, and change the time of day and the result. Seasons, themes and rare events are under **More to try**. The same can be done from the address, for example `?time=evening&result=5&lang=en`. `?tickers=AAPL:30,NVO:20&cur=EUR` fills the board with the stocks and weights you name, at invented prices.

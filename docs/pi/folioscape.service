@@ -1,0 +1,29 @@
+# Systemd service for the Folioscape Node.js server.
+# Adjust User, WorkingDirectory and ExecStart (check with `which node`), then install:
+#   sudo cp docs/pi/folioscape.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now systemd-time-wait-sync folioscape.service
+
+[Unit]
+Description=Folioscape portfolio board
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/folioscape
+ExecStart=/usr/bin/node server.mjs
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

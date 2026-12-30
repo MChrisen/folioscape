@@ -17,7 +17,9 @@ const J = (o, status = 200) => new Response(JSON.stringify(o), { status, headers
 globalThis.fetch = async (url) => {
   const u = new URL(url),
     { syms, mode = {} } = JSON.parse(readFileSync(process.env.FAKE, 'utf8')),
-    kind = ['spark', 'quoteSummary', 'quote', 'chart', 'getcrumb'].find((k) => u.pathname.includes(k)) || 'cookie',
+    rawKind = ['spark', 'quoteSummary', 'quote', 'chart', 'getcrumb'].find((k) => u.pathname.includes(k)) || 'cookie',
+    kind =
+      rawKind === 'quoteSummary' && u.searchParams.get('modules') === 'calendarEvents' ? 'calendarEvents' : rawKind,
     m = mode[kind] || 'ok',
     ask = (u.searchParams.get('symbols') || '').split(',').filter(Boolean),
     find = (s) => syms[s] || (CUR.test(s) ? { close: 7, price: 7, cur: 'DKK' } : null),
@@ -52,6 +54,23 @@ globalThis.fetch = async (url) => {
             })),
           },
         });
+  if (kind === 'calendarEvents') {
+    const x = find(decodeURIComponent(u.pathname.split('/').at(-1)));
+    return J({
+      quoteSummary: {
+        result: [
+          {
+            calendarEvents: {
+              earnings: {
+                earningsDate: x?.report?.at ? [{ raw: Date.parse(x.report.at) / 1000 }] : [],
+                isEarningsDateEstimate: false,
+              },
+            },
+          },
+        ],
+      },
+    });
+  }
   if (kind === 'quoteSummary') {
     const x = find(decodeURIComponent(u.pathname.split('/').at(-1))),
       out = x?.report?.out;

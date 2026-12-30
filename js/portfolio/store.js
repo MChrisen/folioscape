@@ -14,11 +14,20 @@ export const EMPTY = {
   mappings: {},
   corrections: { split: {}, paid: {}, price: {}, became: {}, seen: {}, found: {} },
   earnings: {},
+  hidden: {},
+  labels: {},
 };
 /** A portfolio stored by any earlier version, with the parts it did not have yet left empty */
 export const complete = (t) =>
   t?.version === 1 && Array.isArray(t.files)
-    ? { ...EMPTY, ...t, corrections: { ...EMPTY.corrections, ...t.corrections } }
+    ? {
+        ...EMPTY,
+        ...t,
+        corrections: { ...EMPTY.corrections, ...t.corrections },
+        earnings: t.earnings || {},
+        hidden: t.hidden || {},
+        labels: t.labels || {},
+      }
     : null;
 const local = () => {
   try {

@@ -1,0 +1,19 @@
+# User systemd service that runs Chromium in kiosk mode and restarts it if it crashes.
+# Install (as your desktop user, without sudo):
+#   mkdir -p ~/.config/systemd/user
+#   cp docs/pi/folioscape-kiosk.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+# and start it from ~/.config/labwc/autostart, see docs/raspberry-pi.md:
+#   systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+#   systemctl --user --no-block start folioscape-kiosk.service
+
+[Unit]
+Description=Folioscape Chromium kiosk
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/folioscape/docs/pi/folioscape-kiosk-start.sh
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
