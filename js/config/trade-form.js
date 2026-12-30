@@ -14,9 +14,7 @@ const today = () => new Date().toLocaleDateString('sv-SE'),
 /** Current held quantity for a share from the owned list, or 0 when not held */
 export function heldFor(share, owned = []) {
   if (!share) return 0;
-  const hit = owned.find(
-    (o) => (share.isin && o.isin === share.isin) || (share.sym && o.sym && o.sym === share.sym),
-  );
+  const hit = owned.find((o) => (share.isin && o.isin === share.isin) || (share.sym && o.sym && o.sym === share.sym));
   const q = Number(hit?.quantity ?? share.quantity ?? 0);
   return Number.isFinite(q) && q > 0 ? q : 0;
 }

@@ -249,16 +249,7 @@ function nordnet(rows, k) {
       'da',
     ),
     t = (x, n) => number(field(x, n), style);
-  const curCounts = new Map();
-  for (const x of data) {
-    const c = field(x, 'amountCurrency').toUpperCase();
-    if (c) curCounts.set(c, (curCounts.get(c) || 0) + 1);
-  }
-  const home = curCounts.get(k.home)
-    ? k.home
-    : ['DKK', 'SEK', 'NOK', 'EUR']
-        .filter((c) => curCounts.get(c))
-        .sort((a, b) => curCounts.get(b) - curCounts.get(a))[0] || k.home;
+  const home = k.home; /* the headings say which country's Nordnet it is */
   let dates = [],
     n = 0;
   for (const x of data) {
@@ -323,21 +314,22 @@ function nordnet(rows, k) {
     const isIn = /INDL|INDTAG|INLÄGG|INNLEGG|INNTAK|LISÄYS|SISÄÄN/.test(type),
       isOut = /UDTAG|UTTAG|UTTAK|POISTO|ULOS/.test(type);
     if (isin && L.quantity > 0) {
-      const a = /K[ØOÖ]B|K[ØOÖ]P|KJ[ØO]P|\bOSTO\b|OSTETTU/.test(type)
-        ? 'buy'
-        : /SOLGT|SALG|SÅL[DT]|SÄLJ|MYYNTI|MYYTY/.test(type)
-          ? 'sell'
-          : /SPLIT|OMBYT|BYTE|BYTTE|FUSION|FUSJON|FUUSIO|SULAUTUM|VAIHTO/.test(type)
-            ? isIn
-              ? 'splitIn'
-              : isOut
-                ? 'splitOut'
-                : 'split'
-            : isIn
-              ? 'in'
-              : isOut
-                ? 'out'
-                : null;
+      const a =
+        !isOut && /K[ØOÖ]B|K[ØOÖ]P|KJ[ØO]P|\bOSTO\b|OSTETTU/.test(type)
+          ? 'buy'
+          : /SOLGT|SALG|SÅL[DT]|SÄLJ|MYYNTI|MYYTY/.test(type)
+            ? 'sell'
+            : /SPLIT|OMBYT|BYTE|BYTTE|FUSION|FUSJON|FUUSIO|SULAUTUM|VAIHTO/.test(type)
+              ? isIn
+                ? 'splitIn'
+                : isOut
+                  ? 'splitOut'
+                  : 'split'
+              : isIn
+                ? 'in'
+                : isOut
+                  ? 'out'
+                  : null;
       if (a) {
         out.push({ ...L, kind: a });
         continue;

@@ -36,6 +36,8 @@ import {
   span as range,
   pctAt,
   dayPct,
+  worthAt,
+  priceAt,
   F0,
   F1,
   F2,
@@ -70,7 +72,7 @@ import { clusters } from './cumulus.js';
 import * as special from './special.js';
 import * as world from './world.js';
 import * as sequence from './sequence.js';
-import { THEMES, OWN, matchesTheme, bindPlate, withGeneral, ensureCompiled } from './themes/index.js';
+import { THEMES, OWN, matchesTheme, bindPlate, withGeneral, ensureCompiled, prepare } from './themes/index.js';
 import * as general from './themes/general.js';
 import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
@@ -214,49 +216,18 @@ const DAY_T = new Float32Array(N * 6),
 let dayVer = 0,
   dayUploaded = false,
   pastKey = '';
-function applyPastCurves(curves) {
-  if (!Array.isArray(curves) || !curves.length) return;
-  const list = curves.slice(-5),
-    key = list
-      .map((c) => (Array.isArray(c) ? c.length + ':' + c.at(-1) : c?.day || c?.curve?.length || ''))
-      .join('|');
+function applyPastCurves(saved) {
+  const key = saved.map((c) => c?.day).join('|');
   if (key === pastKey) return;
   pastKey = key;
-  const hasSnapshots = list.some((c) => c && typeof c === 'object' && !Array.isArray(c) && c.stocks);
-  if (hasSnapshots) {
-    setPastCurves(list);
-    for (let row = 0; row < 5; row++) {
-      const c = PAST_CURVES[row];
-      for (let i = 0; i < N; i++) DAY_T[row * N + i] = Number.isFinite(c[i]) ? c[i] : 0;
-      CREST[row] = clamp((Number.isFinite(c[N - 1]) ? c[N - 1] : FIVE_DAYS[row]) / 3);
-    }
-    dayUploaded = false;
-    upDay();
-    return;
+  setPastCurves(saved);
+  for (let row = 0; row < 5; row++) {
+    const c = PAST_CURVES[row];
+    DAY_T.set(c, row * N);
+    CREST[row] = clamp(c[N - 1] / 3);
   }
-  const offset = 5 - list.length;
-  let updated = false;
-  for (let idx = 0; idx < list.length; idx++) {
-    const raw = list[idx],
-      arr = Array.isArray(raw) ? raw : Array.isArray(raw?.curve) ? raw.curve : null;
-    if (!arr?.length) continue;
-    const row = offset + idx,
-      lastIdx = arr.length - 1;
-    for (let i = 0; i < N; i++) {
-      const pos = (i / (N - 1)) * lastIdx,
-        a = Math.floor(pos),
-        b = Math.min(lastIdx, a + 1),
-        v = arr[a] + (arr[b] - arr[a]) * (pos - a);
-      DAY_T[row * N + i] = Number.isFinite(v) ? v : 0;
-    }
-    const endVal = Number.isFinite(arr[lastIdx]) ? arr[lastIdx] : FIVE_DAYS[row];
-    CREST[row] = clamp(endVal / 3);
-    updated = true;
-  }
-  if (updated) {
-    dayUploaded = false;
-    upDay();
-  }
+  dayUploaded = false;
+  upDay();
 }
 const upDay = () => {
   const k = Math.round(tOf(hour()) * (N - 1)),
@@ -282,7 +253,7 @@ const STEP = rollingStep(Math.max(at(WEEKS - 1).total, at(WEEKS - 1).cost)),
   W = () => at(week),
   wk = () => st.view === 'weekend';
 export const GET = {
-  total: [() => (wk() ? rnd(W().total) : PREV * (1 + dayPct(hour()) / 100)), F0],
+  total: [() => (wk() ? rnd(W().total) : worthAt(hour())), F0],
   chg: [
     () => (wk() ? rnd(W().total - W().cost) : (PREV * dayPct(hour())) / 100),
     (x) => (unit().before ? moneySigned(x) : S0(x)),
@@ -293,7 +264,7 @@ export const GET = {
   ],
 };
 HOLD.forEach((h, i) => {
-  GET['p' + i] = [() => h.prev * (1 + pctAt(i, hour()) / 100), FP(h.dec)];
+  GET['p' + i] = [() => priceAt(i, hour()), FP(h.dec)];
   GET['c' + i] = [() => pctAt(i, hour()), (v) => (Math.abs(v) >= 9.995 ? S1 : S2)(v)];
   GET['v' + i] = [() => W().v[i], F0];
   GET['g' + i] = [() => (W().c[i] ? (W().v[i] / W().c[i] - 1) * 100 : 0), S0];
@@ -466,7 +437,9 @@ function find() {
     stocks.push(...demoStocks(chosen(), st.result, night()));
     for (const q of THEMES) {
       if (q.general || stocks.some((a) => matchesTheme(q, a.t))) continue;
-      if (chosen().includes('visit-' + q.id))
+      if (chosen().includes(q.id))
+        stocks.push({ t: q.ticker, n: q.name, pct: st.result, good: false, yesterday: false });
+      else if (chosen().includes('visit-' + q.id))
         stocks.push({
           t: q.ticker,
           n: q.name,
@@ -510,14 +483,17 @@ function themeStep(dt) {
     .filter((t) => themeNr(t) >= 0)
     .filter((t) => pctOf(t) >= 0 || !THEMES[themeNr(t)].onlyPlus || todays.earnings.includes(t))
     .map(themeNr); /* a rocket does not lift off because the stock fell after the earnings */
+  /* nobody comes on before the shaders are ready for them. Until then the day goes on as it was */
+  if (ensureCompiled([tNow, ...g]) && gl) snap ? sky.build() : sky.buildSoon();
+  const ready = !gl || sky.built();
   for (let i = 0; i < THEMES.length; i++) {
-    const themeGoal =
-        i === tNow && (snap || (THEME_ON.every((x, j) => j === i || x < 0.02) && VISITOR_ON[i] < 0.02)) ? 1 : 0,
-      visitorGoal = g.includes(i) && (snap || THEME_ON[i] < 0.02) ? 1 : 0;
+    const may = snap || ready || THEME_ON[i] + VISITOR_ON[i] > 0,
+      themeGoal =
+        may && i === tNow && (snap || (THEME_ON.every((x, j) => j === i || x < 0.02) && VISITOR_ON[i] < 0.02)) ? 1 : 0,
+      visitorGoal = may && g.includes(i) && (snap || THEME_ON[i] < 0.02) ? 1 : 0;
     THEME_ON[i] = snap ? themeGoal : clamp(THEME_ON[i] + clamp(themeGoal - THEME_ON[i], -dt / 2.2, dt / 2.6));
     VISITOR_ON[i] = snap ? visitorGoal : clamp(VISITOR_ON[i] + clamp(visitorGoal - VISITOR_ON[i], -dt / 2.2, dt / 2.6));
   }
-  if (ensureCompiled(THEME_ON, VISITOR_ON) && gl) sky.build();
   bindPlate(THEME_ON, VISITOR_ON);
 }
 let findT = -9;
@@ -797,7 +773,13 @@ const VISIT_RESULTS = {
   'visit-amazon': 6.2,
 };
 const FORM = { rainbow: 'turned', fog: 'quiet' },
-  room = (id) => HOLD.findIndex((h) => matchesTheme(THEMES.find((t) => t.id === id), h.t));
+  room = (id) =>
+    HOLD.findIndex((h) =>
+      matchesTheme(
+        THEMES.find((t) => t.id === id),
+        h.t,
+      ),
+    );
 /* the curve of the day: the real one when the board is live, otherwise a simulated one. If the server's numbers are from an earlier day, everything stands still at the latest prices */
 const setCurve = () => {
   if (LIVE && current.trade) {
@@ -805,6 +787,7 @@ const setCurve = () => {
     /* no prices yet: level ground, never an invented day */ if (D.day !== current.day)
       D = {
         ...D,
+        day: current.day /* otherwise yesterday's trades would count once more */,
         stocks: Object.fromEntries(
           Object.entries(D.stocks).map(([k, a]) => [k, { close: a.price, price: a.price, p: [] }]),
         ),
@@ -879,11 +862,14 @@ function quietRow() {
 function nextDate(d) {
   return new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
 }
+/* under the clock the company is enough: Alphabet, not Alphabet A */
 const nameOf = (t) =>
-  OWNED.find((e) => e.t === t)?.n ||
-  stocks.find((a) => a.t === t)?.n ||
-  OWN.find((q) => matchesTheme(q, t))?.name ||
-  t;
+  (
+    OWNED.find((e) => e.t === t)?.n ||
+    stocks.find((a) => a.t === t)?.n ||
+    OWN.find((q) => matchesTheme(q, t))?.name ||
+    t
+  ).replace(/(?<=\S{3}) [A-C]$/, '');
 /* the hour the exchange closes, on the board's day */
 const closing = () => (LIVE && current.trade ? 3 + (current.t.close - current.t.start) / 36e5 : 22);
 /* how far today's reports are, and what the price has done since the close */
@@ -972,7 +958,7 @@ function specialDay(dt) {
       live: LIVE,
       path: day.port,
       k: Math.floor(tOf(h) * (N - 1)),
-      base: PREV,
+      base: worthAt(h) / (1 + pctNow / 100) /* what is owned now. Money from a sale does not make a milestone */,
       pct: pctNow,
       today: current.day,
       demo: chosen().includes('milestone'),
@@ -1120,10 +1106,15 @@ function render(dt) {
         uWind: P.wind[0],
       });
       d.weekdayDraw?.(ctx(), u, 1 - k, { horizon, drop: k * 0.5, now });
-      remembered.drawGrove({ ...u, uH: horizon }, (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5), (1 - k) * own(), {
-        x: campX,
-        on: camped,
-      });
+      remembered.drawGrove(
+        { ...u, uH: horizon },
+        (x) => 1080 * (horizon + coast(x / 1920) - k * 0.5),
+        (1 - k) * own(),
+        {
+          x: campX,
+          on: camped,
+        },
+      );
     }
     gl.disable(gl.BLEND);
   }
@@ -1221,7 +1212,8 @@ function extra(we, k, dt) {
     strength: clamp(P.g[0] * 0.75, 0.05, 1) * mix(0.22, 1, smooth(0.05, 0.55, P.g[0])),
     atOnce: snap,
     fade: (1 - k) * (k < 0.5 ? 1 : 0),
-    lightKey: [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join('') + '|' + Math.round(wet * 10),
+    lightKey:
+      [...land, ...P.hor, ...P.glow, ...P.top].map((x) => Math.round(x * 40)).join('') + '|' + Math.round(wet * 10),
   });
   let act = null;
   remembered.measure(groundY);
@@ -1615,9 +1607,7 @@ for (const [k, years] of [
 }
 /* Earnings and good days: only for the stocks you own. You can switch several on at once and see how they share the day.
    The result of the guest day: the stock weighs what it takes up, and the rest have an ordinary day */
-const MINE = EXAMPLE
-  ? THEMES.filter((q) => !q.general)
-  : THEMES.filter((q) => OWNED.some((e) => matchesTheme(q, e.t)));
+const MINE = EXAMPLE ? THEMES.filter((q) => !q.general) : THEMES.filter((q) => OWNED.some((e) => matchesTheme(q, e.t)));
 const resultOf = (l) => {
   let d = 0,
     w = 0;
@@ -2098,6 +2088,7 @@ if (q.has('shot')) {
   document.body.classList.add('fill');
   fit();
 }
+if (SERVER) prepare();
 if (q.has('sequence')) sequence.play(q.get('sequence'), +q.get('start') || 0);
 seasonNow();
 /* if there is a server with real prices, the board starts at right now. An address with choices in it starts in the demo */

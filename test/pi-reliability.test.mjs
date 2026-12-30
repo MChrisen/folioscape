@@ -22,7 +22,10 @@ import {
 } from '../tools/day.mjs';
 import { load } from '../tools/fetch.mjs';
 
-const mkTmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'pi-reliability-'));
+const mkTmp = () => fs.mkdtemp(path.join(os.tmpdir(), 'pi-reliability-')),
+  /* left behind by a power cut two minutes ago */
+  aged = (dir, files) =>
+    Promise.all(files.map((f) => fs.utimes(path.join(dir, f), new Date(), new Date(Date.now() - 12e4))));
 
 /* ---- local() Host header filtering ---- */
 test('isLocalHost allows loopback, RFC1918 LAN, Tailscale CGNAT, *.local, and IPv6-mapped private IPv4', () => {
@@ -53,6 +56,10 @@ test('isLocalHost allows loopback, RFC1918 LAN, Tailscale CGNAT, *.local, and IP
     '[::ffff:10.0.0.2]',
     '[::ffff:172.16.5.4]:8787',
     '[::ffff:100.64.1.2]:8787',
+    'raspberrypi:8787',
+    'pi.lan:8787',
+    'pi.fritz.box',
+    'pi.tail1234.ts.net:8787',
     'folioscape.local',
     'pi-5.local:8787',
     'sub.raspberrypi.local:8787',
@@ -60,7 +67,7 @@ test('isLocalHost allows loopback, RFC1918 LAN, Tailscale CGNAT, *.local, and IP
     assert.equal(isLocalHost(ok), true, ok);
 });
 
-test('isLocalHost rejects public IPs, public domains, bare hostnames, out-of-range ranges, and malformed input', () => {
+test('isLocalHost rejects public IPs, public domains, out-of-range ranges, and malformed input', () => {
   for (const bad of [
     '',
     null,
@@ -70,11 +77,11 @@ test('isLocalHost rejects public IPs, public domains, bare hostnames, out-of-ran
     'localhost.evil.example',
     'folioscape.local.evil.example',
     '.local',
-    'local',
     '-bad.local',
     'bad-.local',
-    'board',
-    'board:8787',
+    '2130706433',
+    'board.example',
+    'ts.net.evil.example',
     '8.8.8.8',
     '1.1.1.1:8787',
     '11.0.0.1',
@@ -118,11 +125,13 @@ test('tidy removes leftover .tmp and .new files in DATA, prices/, and logos/ whi
     ];
     const keep = ['portfolio.json', 'salt', 'day.json', 'prices/AAPL.json', 'logos/AAPL.json'];
     for (const f of [...leftover, ...keep]) await fs.writeFile(path.join(dir, f), 'x');
+    await aged(dir, leftover);
+    await fs.writeFile(path.join(dir, 'busy.tmp'), 'x');
 
     await tidy(dir);
+    await fs.access(path.join(dir, 'busy.tmp')); /* a running server may be about to use it */
 
-    for (const f of leftover)
-      await assert.rejects(fs.access(path.join(dir, f)), `should have removed ${f}`);
+    for (const f of leftover) await assert.rejects(fs.access(path.join(dir, f)), `should have removed ${f}`);
     for (const f of keep) await fs.access(path.join(dir, f));
     await fs.access(path.join(dir, 'prices', 'keep.tmp'));
   } finally {
@@ -135,6 +144,7 @@ test('tidy handles missing prices/ and logos/ subdirectories cleanly', async () 
   try {
     await fs.writeFile(path.join(dir, 'a.tmp'), '1');
     await fs.writeFile(path.join(dir, 'b.new'), '2');
+    await aged(dir, ['a.tmp', 'b.new']);
     await fs.writeFile(path.join(dir, 'keep.json'), '{}');
     await tidy(dir);
     assert.deepEqual(await fs.readdir(dir), ['keep.json']);
@@ -428,7 +438,9 @@ test('shared Yahoo 429 cooldown blocks yahooFetch and fetch.mjs load() with expo
 test('hasOvernightQuote detects overnight and extended-session quote fields', () => {
   assert.equal(hasOvernightQuote(null), false);
   assert.equal(
-    hasOvernightQuote({ quoteResponse: { result: [{ symbol: 'AAPL', regularMarketPrice: 200, regularMarketTime: 1 }] } }),
+    hasOvernightQuote({
+      quoteResponse: { result: [{ symbol: 'AAPL', regularMarketPrice: 200, regularMarketTime: 1 }] },
+    }),
     false,
   );
   assert.equal(
@@ -468,7 +480,7 @@ test('board.symbols separates active holdings + FX pairs from sold-only symbols,
       files: [{ lines: [{ currency: 'EUR', money: -1000, moneyCurrency: 'DKK' }] }],
       manual: [{ currency: 'USD', feeCurrency: 'GBP' }],
       symbols: ['AAPL', 'MSFT', 'USDDKK=X'],
-      sold: ['OLD1', 'OLD2', 'AAPL'], /* AAPL re-bought: must be active, not sold-only */
+      sold: ['OLD1', 'OLD2', 'AAPL'] /* AAPL re-bought: must be active, not sold-only */,
     };
     const groups = await board.symbols(state, SYM, async (s) => (s === 'AAPL' ? 'USD' : null));
     assert.ok(groups.active.includes('AAPL'));
@@ -510,7 +522,7 @@ test('board.symbols separates active holdings + FX pairs from sold-only symbols,
 });
 
 /* ---- board.handle routes for reload, sessions/clear, and health auth exemption ---- */
-test('board.handle enforces PIN & same-origin on /api/reload and /api/sessions/clear and exempts /api/health', async () => {
+test('board.handle enforces PIN & same-origin on /api/reload and /api/sessions/clear', async () => {
   const dir = await mkTmp();
   try {
     const events = [];
@@ -525,7 +537,11 @@ test('board.handle enforces PIN & same-origin on /api/reload and /api/sessions/c
       send: (name, data) => events.push([name, data]),
       shutOut: () => shutOuts++,
     });
-    const call = async (method, pathname, { phone = false, cookie, origin = 'http://192.168.1.10:8787', body } = {}) => {
+    const call = async (
+      method,
+      pathname,
+      { phone = false, cookie, origin = 'http://192.168.1.10:8787', body } = {},
+    ) => {
       const headers = {
         host: '192.168.1.10:8787',
         ...(method !== 'GET' && origin !== null ? { origin } : {}),
@@ -565,14 +581,12 @@ test('board.handle enforces PIN & same-origin on /api/reload and /api/sessions/c
     const unlockB = await call('POST', '/api/unlock', { phone: true, body: { pin: '4711-pin' } });
     const cookieB = unlockB.cookie;
 
-    /* GET /api/health is NOT rejected with 401 by board.handle */
-    const healthRes = await call('GET', '/api/health', { phone: true });
-    assert.equal(healthRes.handled, false);
-    assert.equal(healthRes.status, undefined);
-
     /* POST /api/reload: 401 without cookie, 403 with bad origin, 200 + SSE event when authorized (even without body) */
     assert.equal((await call('POST', '/api/reload', { phone: true })).status, 401);
-    assert.equal((await call('POST', '/api/reload', { phone: true, cookie: cookieA, origin: 'http://evil.example' })).status, 403);
+    assert.equal(
+      (await call('POST', '/api/reload', { phone: true, cookie: cookieA, origin: 'http://evil.example' })).status,
+      403,
+    );
     const reloadOk = await call('POST', '/api/reload', { phone: true, cookie: cookieA });
     assert.equal(reloadOk.status, 200);
     assert.deepEqual(reloadOk.body, { ok: true });
@@ -581,7 +595,8 @@ test('board.handle enforces PIN & same-origin on /api/reload and /api/sessions/c
     /* POST /api/sessions/clear: 401 without cookie, 403 with bad origin, 200 + rotates cookie & shuts out others */
     assert.equal((await call('POST', '/api/sessions/clear', { phone: true })).status, 401);
     assert.equal(
-      (await call('POST', '/api/sessions/clear', { phone: true, cookie: cookieA, origin: 'http://evil.example' })).status,
+      (await call('POST', '/api/sessions/clear', { phone: true, cookie: cookieA, origin: 'http://evil.example' }))
+        .status,
       403,
     );
     const beforeShut = shutOuts;

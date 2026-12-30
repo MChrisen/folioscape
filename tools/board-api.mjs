@@ -279,12 +279,7 @@ export async function createBoard({
       route = Object.hasOwn(routes, name) ? routes[name] : null;
     try {
       if (q.method !== 'GET' && route) sameOrigin(q);
-      if (
-        !access.allowed(q) &&
-        name !== 'GET /api/settings' &&
-        name !== 'POST /api/unlock' &&
-        name !== 'GET /api/health'
-      )
+      if (!access.allowed(q) && name !== 'GET /api/settings' && name !== 'POST /api/unlock')
         throw refuse('locked', 401);
       if (!route) return false;
       json(r, await route(q, r, u));

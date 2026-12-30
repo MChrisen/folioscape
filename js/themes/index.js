@@ -23,9 +23,7 @@ const askedIds = new Set(
     .filter(Boolean),
 );
 const isDemo = typeof document !== 'undefined' && document.documentElement.dataset.server === undefined;
-const mine = OWN.filter(
-  (q) => OWNED.some((e) => matchesTheme(q, e.t)) || askedIds.has(q.id) || (isDemo && EXAMPLE),
-);
+const mine = OWN.filter((q) => OWNED.some((e) => matchesTheme(q, e.t)) || askedIds.has(q.id) || (isDemo && EXAMPLE));
 /* the general slots are left out while every stock has a world of its own. withGeneral() adds them later, for the demo buttons */
 const asked = /(^|,)(after-|visit-)?sector-/.test(specialParam);
 export const THEMES = [...mine];
@@ -68,16 +66,34 @@ export const rewritePlate = (src, i) =>
     .replace(/\btexture\(\s*uPlate\s*,/g, `samplePlate(uPlateSlot[${i}],`);
 /* On-demand GLSL compilation: company themes are only compiled into SKY/COAST once active (or requested via ?special=).
    This shrinks the startup fragment shader by ~80% on Windows ANGLE/FXC and Raspberry Pi 5 VideoCore VII */
-const compiled = new Set(mine.map((t, i) => (askedIds.has(t.id) ? i : -1)).filter((i) => i >= 0));
-export function ensureCompiled(te, ge) {
+const plates = [],
+  compiled = new Set(mine.map((t, i) => (askedIds.has(t.id) ? i : -1)).filter((i) => i >= 0));
+/** wanted: the themes that are about to come on. → true when some of them are new, so the shaders have to be built again. Their plates are drawn now, before anything moves */
+export function ensureCompiled(wanted) {
   let added = false;
-  for (let i = 0; i < mine.length; i++) {
-    if ((te[i] || 0) + (ge[i] || 0) > 0.004 && !compiled.has(i)) {
-      compiled.add(i);
-      added = true;
-    }
+  for (const i of wanted) {
+    if (!mine[i] || compiled.has(i)) continue;
+    compiled.add(i);
+    added = true;
+    bakeAhead(i);
   }
   return added;
+}
+/* a plate takes a good while to draw, on a Pi perhaps seconds. A board on the wall draws those of its own stocks one at a time just after start-up,
+   so nothing stands still when a stock comes to visit in the middle of the day. The demo on the web only draws what is asked for */
+export function prepare(each = 1500) {
+  const next = mine.findIndex((t, i) => t.plate && !plates[i]);
+  if (!gl || next < 0) return;
+  setTimeout(() => {
+    bakeAhead(next);
+    prepare(each);
+  }, each);
+}
+function bakeAhead(i) {
+  if (!gl || !mine[i].plate || plates[i]) return;
+  bakePlate(i, SLOTS[0]);
+  /* the drawing borrowed the first slot */
+  if (plates[slotOwner[0]]) bind(SLOTS[0], plates[slotOwner[0]]);
 }
 export const code = (hook) =>
   mine.map((t, i) => (compiled.has(i) ? rewritePlate(t.glsl?.[hook] || '', i) : '')).join('\n') +
@@ -112,8 +128,7 @@ export function assignPlateSlots(priorities, owners, slots) {
     let s = owners.indexOf(-1);
     if (s < 0) {
       let low = -1;
-      for (let k = 0; k < owners.length; k++)
-        if (low < 0 || priorities[owners[k]] < priorities[owners[low]]) low = k;
+      for (let k = 0; k < owners.length; k++) if (low < 0 || priorities[owners[k]] < priorities[owners[low]]) low = k;
       if (low >= 0 && priorities[i] > priorities[owners[low]]) {
         slots[owners[low]] = -1;
         owners[low] = -1;
@@ -129,7 +144,6 @@ export function assignPlateSlots(priorities, owners, slots) {
   return bound;
 }
 /* the plate: an image that the theme draws once with Canvas2D (plate:{w,h,draw(c)}). Baked lazily on first use, never eagerly at startup */
-const plates = [];
 export function bindPlate(te, ge) {
   if (!gl || !mine.length) return;
   const priorities = mine.map((t, i) => {
@@ -141,14 +155,13 @@ export function bindPlate(te, ge) {
   for (const [s, i] of assignPlateSlots(priorities, slotOwner, plateSlots)) {
     const unit = SLOTS[s];
     if (!plates[i]) bakePlate(i, unit);
-    else {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, plates[i]);
-    }
+    else bind(unit, plates[i]);
   }
 }
-/* kept as a safe no-op export; plates are baked lazily on-demand in bindPlate() */
-export function prepare() {}
+function bind(unit, plate) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, plate);
+}
 function bakePlate(b, unit) {
   const p = THEMES[b].plate,
     c = document.createElement('canvas');

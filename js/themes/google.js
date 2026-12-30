@@ -850,10 +850,10 @@ function drawWorldMap({ c, K, T, q }, open, pinAlpha, pinBob) {
 function drawGBike({ c, K }) {
   const tire = K.far('#1c2228', 0.06),
     rim = bl(K.far('#cbd4dc', 0.06), K.glow, 0.16),
-    blue = bl(K.far('#3c74b8', 0.10), K.glow, 0.12),
-    red = bl(K.far('#c85244', 0.12), K.glow, 0.10),
-    ochre = bl(K.far('#d6a23e', 0.10), K.glow, 0.14),
-    sage = bl(K.far('#468c5e', 0.12), K.glow, 0.10),
+    blue = bl(K.far('#3c74b8', 0.1), K.glow, 0.12),
+    red = bl(K.far('#c85244', 0.12), K.glow, 0.1),
+    ochre = bl(K.far('#d6a23e', 0.1), K.glow, 0.14),
+    sage = bl(K.far('#468c5e', 0.12), K.glow, 0.1),
     seat = K.far('#2a2826', 0.08);
 
   // Soft ground shadow
@@ -991,8 +991,7 @@ export default {
     const loonPhase = modTime(k.T, 240, 162) / 240;
     const bx = mix(170, 1750, loonPhase);
     const by = clamp((k.horY ?? 620) - 268, 272, 336) + Math.sin(k.T * 0.16) * 8;
-    const loonFade =
-      smooth(170, 310, bx) * (1 - smooth(1600, 1750, bx)) * (1 - 0.65 * smooth(-2.4, -5.2, k.d));
+    const loonFade = smooth(170, 310, bx) * (1 - smooth(1600, 1750, bx)) * (1 - 0.65 * smooth(-2.4, -5.2, k.d));
     const sunDir = bx < 960 ? 1 : -1;
     k.thing('google-loon', {
       w: 110,
@@ -1009,7 +1008,7 @@ export default {
     });
 
     /* 3. Iconic Googleplex GBike parked calmly beside the ridge on Earnings Day (clear of Waymo & man) */
-    if (k.a > 0.004 && !(k.night && k.d < 2.8)) {
+    if (k.a > 0.004 && !(k.night && k.d < 2.8) && !k.act?.googleWaymo /* the car stops right there */) {
       const side = k.x > 1220 ? -1 : 1;
       const gx = clamp(k.x + side * 86, 130, 1790);
       k.thing('google-gbike', {

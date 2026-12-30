@@ -71,8 +71,7 @@ function convert(lines, market) {
     rateOf = (l) => l.bankRate || market.rate(l.amountCurrency, homeOf(l), l.date),
     settled = new Map();
   for (const l of lines)
-    if (l.kind === 'exchange' && l.amountCurrency === homeOf(l))
-      settled.set(l.account + l.voucher, Math.abs(l.amount));
+    if (l.kind === 'exchange' && l.amountCurrency === homeOf(l)) settled.set(l.account + l.voucher, Math.abs(l.amount));
   for (const l of lines.filter((l) => l.amountCurrency && l.amountCurrency !== homeOf(l) && l.amount).sort(order)) {
     const n = l.account + l.amountCurrency,
       k = accounts.get(n) || [];
@@ -103,8 +102,7 @@ function convert(lines, market) {
   }
   const out = new Map();
   for (const k of accounts.values())
-    for (const p of k)
-      out.set(p.l, { amount: p.sign * (p.money + p.rest * (rateOf(p.l) || 0)), currency: p.home });
+    for (const p of k) out.set(p.l, { amount: p.sign * (p.money + p.rest * (rateOf(p.l) || 0)), currency: p.home });
   return out;
 }
 
@@ -882,3 +880,9 @@ export function difference(before, after) {
 /** Is everything in the old export also in the new one? Then the old one can be put aside. */
 export const contains = (fresh, old) =>
   fresh.broker === old.broker && collect([old, fresh]).length === collect([fresh]).length;
+
+/** Every trade of a portfolio, from the files and typed in by hand, as the same kind of lines */
+export function linesOf({ files = [], corrections = {}, manual = [] }, market) {
+  const fromFiles = identify(collect(files), corrections);
+  return [...fromFiles, ...manualLines(manual, fromFiles, market, corrections).lines];
+}

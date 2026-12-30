@@ -181,7 +181,8 @@ export function buildTickerPortfolio(market, parsed) {
     stocks = {};
   for (const item of items) {
     const cur = item.currency;
-    if (cur !== 'DKK' && !market.rate(cur, 'DKK') && !stocks[cur + 'DKK=X']) stocks[cur + 'DKK=X'] = buildFxFallback(cur);
+    if (cur !== 'DKK' && !market.rate(cur, 'DKK') && !stocks[cur + 'DKK=X'])
+      stocks[cur + 'DKK=X'] = buildFxFallback(cur);
     const existing = market.series(item.sym);
     if (!existing || existing.v !== cur) stocks[item.sym] = buildSyntheticSeries(item.sym, cur);
   }

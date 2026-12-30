@@ -67,7 +67,11 @@ async function ask(p, { method = 'GET', body, phone = false, cookie, origin = `h
   };
 }
 const switchTo = (on, o) =>
-  ask('guest', { method: 'PUT', body: { on, ...(o?.indefinite !== undefined ? { indefinite: o.indefinite } : {}) }, ...o });
+  ask('guest', {
+    method: 'PUT',
+    body: { on, ...(o?.indefinite !== undefined ? { indefinite: o.indefinite } : {}) },
+    ...o,
+  });
 /** collects the events of a kind until the function it gives back is called */
 function listen(name, o = {}) {
   const c = new AbortController(),
@@ -192,10 +196,7 @@ test('the server was off at three o’clock: it is over when it comes back', asy
 });
 test('indefinite guest mode survives three o’clock and restarts until switched off', async () => {
   const r = await switchTo(true, { indefinite: true });
-  assert.deepEqual(
-    { on: r.on, until: r.until, indefinite: r.indefinite },
-    { on: true, until: null, indefinite: true },
-  );
+  assert.deepEqual({ on: r.on, until: r.until, indefinite: r.indefinite }, { on: true, until: null, indefinite: true });
   assert.deepEqual(JSON.parse(readFileSync(path.join(data, 'guest.json'), 'utf8')), { indefinite: true });
   await stop();
   await start('2026-12-29T08:00:00Z');

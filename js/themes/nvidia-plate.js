@@ -270,7 +270,13 @@ function drawPavilion(c, cfg) {
   }
 
   // Deep shadow soffit directly under cantilevered roof overhang
-  const soffit = [...rGrid[2].map((p) => [p[0], p[1]]), ...rGrid[2].slice().reverse().map((p) => [p[0], p[1] + 7.5])];
+  const soffit = [
+    ...rGrid[2].map((p) => [p[0], p[1]]),
+    ...rGrid[2]
+      .slice()
+      .reverse()
+      .map((p) => [p[0], p[1] + 7.5]),
+  ];
   polyPath(c, soffit);
   c.fillStyle = rgb(0.08, haze, 0.06, 0.92);
   c.fill();
@@ -401,7 +407,7 @@ export function draw(c) {
       const rightPeak = 318 * Math.exp(-Math.pow((u - 0.81) / 0.15, 2));
       const rightShoulder = 195 * Math.exp(-Math.pow((u - 0.64) / 0.11, 2));
       const base = Math.max(midSaddle, leftPeak + leftShoulder * 0.45, rightPeak + rightShoulder * 0.45);
-      return (base * (0.86 + 0.14 * Math.sin(u * 29 + 1.4))) * (0.45 + 0.55 * edge);
+      return base * (0.86 + 0.14 * Math.sin(u * 29 + 1.4)) * (0.45 + 0.55 * edge);
     },
   });
 

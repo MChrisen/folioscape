@@ -285,7 +285,7 @@ export function qrSvg(text, { quiet = 4, size = 160 } = {}) {
   let d = '';
   for (let r = 0; r < n; r++) {
     const row = r * n;
-    for (let c = 0; c < n; ) {
+    for (let c = 0; c < n;) {
       if (!modules[row + c]) {
         c++;
         continue;

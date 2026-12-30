@@ -23,15 +23,40 @@ const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], 
 function buildCatalanEdges() {
   const phi = (1 + Math.sqrt(5)) / 2;
   const raw = [
-    [-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0],
-    [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi],
-    [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1],
+    [-1, phi, 0],
+    [1, phi, 0],
+    [-1, -phi, 0],
+    [1, -phi, 0],
+    [0, -1, phi],
+    [0, 1, phi],
+    [0, -1, -phi],
+    [0, 1, -phi],
+    [phi, 0, -1],
+    [phi, 0, 1],
+    [-phi, 0, -1],
+    [-phi, 0, 1],
   ].map(norm3);
   const faces = [
-    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    [0, 11, 5],
+    [0, 5, 1],
+    [0, 1, 7],
+    [0, 7, 10],
+    [0, 10, 11],
+    [1, 5, 9],
+    [5, 11, 4],
+    [11, 10, 2],
+    [10, 7, 6],
+    [7, 1, 8],
+    [3, 9, 4],
+    [3, 4, 2],
+    [3, 2, 6],
+    [3, 6, 8],
+    [3, 8, 9],
+    [4, 9, 5],
+    [2, 4, 11],
+    [6, 2, 10],
+    [8, 6, 7],
+    [9, 8, 1],
   ];
   // Ensure consistent outward CCW winding on every face
   const oriented = faces.map(([a, b, c]) => {
@@ -51,7 +76,7 @@ function buildCatalanEdges() {
     for (let k = 0; k < 3; k++) {
       const u = f[k],
         v = f[(k + 1) % 3];
-      const pt = norm3(add3(add3(scale3(raw[u], 0.50), scale3(raw[v], 0.32)), scale3(F, 0.18)));
+      const pt = norm3(add3(add3(scale3(raw[u], 0.5), scale3(raw[v], 0.32)), scale3(F, 0.18)));
       s.push(pt);
       edgeMap.set(`${u}_${v}`, pt);
     }
@@ -88,11 +113,18 @@ function buildCatalanEdges() {
 const CATALAN = buildCatalanEdges();
 
 function rot3([x, y, z], rx, ry, rz) {
-  const cz = Math.cos(rz), sz = Math.sin(rz);
-  let x1 = x * cz - y * sz, y1 = x * sz + y * cz, z1 = z;
-  const cy = Math.cos(ry), sy = Math.sin(ry);
-  let x2 = x1 * cy + z1 * sy, y2 = y1, z2 = -x1 * sy + z1 * cy;
-  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cz = Math.cos(rz),
+    sz = Math.sin(rz);
+  let x1 = x * cz - y * sz,
+    y1 = x * sz + y * cz,
+    z1 = z;
+  const cy = Math.cos(ry),
+    sy = Math.sin(ry);
+  let x2 = x1 * cy + z1 * sy,
+    y2 = y1,
+    z2 = -x1 * sy + z1 * cy;
+  const cx = Math.cos(rx),
+    sx = Math.sin(rx);
   return [x2, y2 * cx - z2 * sx, y2 * sx + z2 * cx];
 }
 
@@ -137,7 +169,7 @@ function rainforestInterior(c, cx, cy, R, seed) {
   for (const level of [-0.14, 0.22]) {
     const ly = cy + R * level;
     const hw = Math.sqrt(Math.max(0.05, 1 - level * level)) * R * 0.88;
-    c.strokeStyle = rgb(0.28, 0.10, 0.34, 0.48);
+    c.strokeStyle = rgb(0.28, 0.1, 0.34, 0.48);
     c.lineWidth = Math.max(2.2, R * 0.026);
     c.beginPath();
     c.moveTo(cx - hw, ly);
@@ -155,7 +187,7 @@ function rainforestInterior(c, cx, cy, R, seed) {
   // Central multi-story "Rubi" ficus & cloud-forest canopy masses (backlit emerald-olive relief)
   const clusters = [
     { dx: -0.34, dy: 0.26, rx: 0.34, ry: 0.28, b: 0.42 },
-    { dx: 0.30, dy: 0.24, rx: 0.36, ry: 0.30, b: 0.44 },
+    { dx: 0.3, dy: 0.24, rx: 0.36, ry: 0.3, b: 0.44 },
     { dx: -0.06, dy: 0.04, rx: 0.42, ry: 0.34, b: 0.36 },
     { dx: 0.16, dy: -0.18, rx: 0.32, ry: 0.24, b: 0.46 },
     { dx: -0.22, dy: -0.14, rx: 0.28, ry: 0.22, b: 0.48 },
@@ -191,7 +223,7 @@ function rainforestInterior(c, cx, cy, R, seed) {
     const ey = by + Math.sin(ang) * len;
     const mx = (bx + ex) * 0.5 + dir * len * 0.18;
     const my = (by + ey) * 0.5 - len * 0.22;
-    c.strokeStyle = rgb(0.16, 0.08, 0.30, 0.68);
+    c.strokeStyle = rgb(0.16, 0.08, 0.3, 0.68);
     c.lineWidth = Math.max(1.1, R * 0.014);
     c.beginPath();
     c.moveTo(bx, by);
@@ -207,7 +239,7 @@ function rainforestInterior(c, cx, cy, R, seed) {
     const g = c.createRadialGradient(lx, ly, 0, lx, ly, lr);
     g.addColorStop(0, rgb(0.76, 0.04, 0.98, 0.55));
     g.addColorStop(0.5, rgb(0.58, 0.06, 0.88, 0.22));
-    g.addColorStop(1, rgb(0.42, 0.08, 0.70, 0));
+    g.addColorStop(1, rgb(0.42, 0.08, 0.7, 0));
     c.fillStyle = g;
     c.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
   }
@@ -227,7 +259,7 @@ function drawSphere(c, cx, cy, R, baseY, rot, mist, seed, frontBias = 0) {
   // 1. Interior warm botanical conservatory glow + glass base volume
   const inner = c.createRadialGradient(cx - R * 0.08, cy + R * 0.06, R * 0.08, cx, cy, R * 1.02);
   inner.addColorStop(0, rgb(0.56, mist * 0.55, 0.96, 1));
-  inner.addColorStop(0.48, rgb(0.44, mist * 0.70, 0.84, 1));
+  inner.addColorStop(0.48, rgb(0.44, mist * 0.7, 0.84, 1));
   inner.addColorStop(0.82, rgb(0.32, mist * 0.88, 0.62, 1));
   inner.addColorStop(1, rgb(0.24, mist, 0.34, 1));
   c.fillStyle = inner;
@@ -279,10 +311,10 @@ function drawSphere(c, cx, cy, R, baseY, rot, mist, seed, frontBias = 0) {
 
   // 4. Curved architectural glass Fresnel sky-reflection crescent
   const glass = c.createRadialGradient(cx - R * 0.28, cy - R * 0.42, R * 0.04, cx - R * 0.1, cy - R * 0.1, R * 1.05);
-  glass.addColorStop(0, rgb(0.92, mist * 0.5, 0.40, 0.34));
+  glass.addColorStop(0, rgb(0.92, mist * 0.5, 0.4, 0.34));
   glass.addColorStop(0.38, rgb(0.76, mist * 0.65, 0.35, 0.16));
-  glass.addColorStop(0.72, rgb(0.40, mist * 0.8, 0.25, 0.03));
-  glass.addColorStop(1, rgb(0.68, mist * 0.6, 0.30, 0.26));
+  glass.addColorStop(0.72, rgb(0.4, mist * 0.8, 0.25, 0.03));
+  glass.addColorStop(1, rgb(0.68, mist * 0.6, 0.3, 0.26));
   c.fillStyle = glass;
   c.fillRect(cx - R - 2, cy - R - 2, R * 2 + 4, R * 2 + 4);
 
@@ -344,7 +376,7 @@ function harborCrane(c, x, baseY, h, mist, facing = -1) {
   c.lineWidth = 1.0;
   c.beginPath();
   c.moveTo(x, baseY - h);
-  c.lineTo(x + s * 28, boomY - h * 0.20);
+  c.lineTo(x + s * 28, boomY - h * 0.2);
   c.moveTo(x, baseY - h);
   c.lineTo(x - s * 16, boomY + 2);
   c.stroke();
@@ -352,7 +384,7 @@ function harborCrane(c, x, baseY, h, mist, facing = -1) {
   // Tiny warm amber aviation warning beacon & cab light
   c.fillStyle = rgb(0.75, mist * 0.35, 0.86, 0.92);
   c.fillRect(x - 1.1, baseY - h - 1.6, 2.2, 2.2);
-  c.fillStyle = rgb(0.68, mist * 0.45, 0.74, 0.80);
+  c.fillStyle = rgb(0.68, mist * 0.45, 0.74, 0.8);
   c.fillRect(x + s * 3 - 1.5, boomY - 1.5, 3.2, 2.2);
 }
 
@@ -360,7 +392,7 @@ function harborCrane(c, x, baseY, h, mist, facing = -1) {
 function containerShip(c, x, waterY, len, mist) {
   const hullH = 8.5;
   // Calm dark-slate ship hull
-  c.fillStyle = rgb(0.20, mist, 0.04, 0.88);
+  c.fillStyle = rgb(0.2, mist, 0.04, 0.88);
   c.beginPath();
   c.moveTo(x - len * 0.5, waterY);
   c.lineTo(x - len * 0.54, waterY - hullH);
@@ -373,10 +405,10 @@ function containerShip(c, x, waterY, len, mist) {
   // Neatly stacked low container bays along the deck
   const bays = [
     [-0.36, 0.14, 7.5, 0.32],
-    [-0.20, 0.16, 9.5, 0.26],
+    [-0.2, 0.16, 9.5, 0.26],
     [-0.02, 0.17, 10.5, 0.35],
     [0.17, 0.16, 8.8, 0.28],
-    [0.34, 0.09, 6.0, 0.30],
+    [0.34, 0.09, 6.0, 0.3],
   ];
   for (const [bx, bw, bh, tone] of bays) {
     c.fillStyle = rgb(tone, mist, 0.06, 0.84);
@@ -415,7 +447,7 @@ export function draw(c) {
   const waterY = 468;
 
   /* 1. Distant Puget Sound misty peninsula / Bainbridge pine-clad headland */
-  g.fillStyle = rgb(0.28, 0.80, 0, 0.82);
+  g.fillStyle = rgb(0.28, 0.8, 0, 0.82);
   g.beginPath();
   g.moveTo(40, waterY + 2);
   for (let x = 40; x <= W - 60; x += 28) {
@@ -443,9 +475,9 @@ export function draw(c) {
 
   /* 4. Calm Puget Sound bay water strip at the base */
   const bay = g.createLinearGradient(0, waterY - 2, 0, BAY.h);
-  bay.addColorStop(0, rgb(0.38, 0.70, 0.04, 0.90));
-  bay.addColorStop(0.55, rgb(0.30, 0.56, 0.05, 0.94));
-  bay.addColorStop(1, rgb(0.20, 0.38, 0.04, 0.96));
+  bay.addColorStop(0, rgb(0.38, 0.7, 0.04, 0.9));
+  bay.addColorStop(0.55, rgb(0.3, 0.56, 0.05, 0.94));
+  bay.addColorStop(1, rgb(0.2, 0.38, 0.04, 0.96));
   g.fillStyle = bay;
   g.fillRect(0, waterY - 2, W, BAY.h - waterY + 4);
 
@@ -458,7 +490,7 @@ export function draw(c) {
     const ref = g.createRadialGradient(rx, waterY + 8, 4, rx, waterY + 10, rw);
     ref.addColorStop(0, rgb(0.56, 0.42, rb, 0.62));
     ref.addColorStop(0.6, rgb(0.46, 0.52, rb * 0.45, 0.28));
-    ref.addColorStop(1, rgb(0.38, 0.60, 0, 0));
+    ref.addColorStop(1, rgb(0.38, 0.6, 0, 0));
     g.fillStyle = ref;
     g.fillRect(rx - rw, waterY - 1, rw * 2, BAY.h - waterY + 2);
   }
@@ -475,7 +507,7 @@ export function draw(c) {
   for (let x = 135; x < 1090; x += mix(17, 32, r())) {
     if (x > 495 && x < 855) continue; // keep clear vista for The Spheres
     const h = mix(24, 58, r()) * (x < 500 ? 1.02 : 0.84);
-    conifer(g, x, waterY + 1, h, h * mix(0.25, 0.35, r()), mix(0.16, 0.24, r()), mix(0.44, 0.60, r()), x * 13 + 7);
+    conifer(g, x, waterY + 1, h, h * mix(0.25, 0.35, r()), mix(0.16, 0.24, r()), mix(0.44, 0.6, r()), x * 13 + 7);
   }
 
   /* 6. THE AMAZON SPHERES (Seattle, NBBJ) — three intersecting Catalan glass botanical domes */
@@ -492,7 +524,7 @@ export function draw(c) {
 
   // Left & Right flanking spheres first, then tall Center sphere overlapping smoothly in front
   drawSphere(g, 562, podiumY - 38, 92, podiumY - 6, [0.22, -0.34, 0.14], 0.18, 201, 0);
-  drawSphere(g, 796, podiumY - 30, 80, podiumY - 6, [0.18, 0.42, -0.12], 0.20, 307, 0);
+  drawSphere(g, 796, podiumY - 30, 80, podiumY - 6, [0.18, 0.42, -0.12], 0.2, 307, 0);
 
   // Subtle ambient occlusion shadow rim where the central dome meets the side domes
   g.save();
@@ -511,19 +543,30 @@ export function draw(c) {
   // Sleek glazed entry pavilion & warm waterfront esplanade path lanterns at the base
   g.fillStyle = rgb(0.32, 0.16, 0.62, 0.88);
   g.fillRect(512, podiumY - 12, 332, 7);
-  g.fillStyle = rgb(0.20, 0.16, 0.05, 0.94);
+  g.fillStyle = rgb(0.2, 0.16, 0.05, 0.94);
   g.fillRect(496, podiumY - 14, 364, 2.5);
   for (let lx = 468; lx <= 896; lx += 34) {
-    g.fillStyle = rgb(0.84, 0.10, 0.94, 0.92);
+    g.fillStyle = rgb(0.84, 0.1, 0.94, 0.92);
     g.fillRect(lx - 1.4, podiumY - 6, 2.8, 3.2);
   }
 
   /* 7. Closer Pacific Northwest Douglas firs & cedars grouped in natural clusters around The Spheres */
   const nearPines = [
-    [168, 52, 0.30], [192, 92, 0.22], [214, 68, 0.26],
-    [276, 44, 0.32], [298, 96, 0.20], [322, 74, 0.24], [344, 48, 0.30],
-    [398, 62, 0.26], [420, 42, 0.32], [446, 36, 0.36],
-    [894, 44, 0.30], [918, 64, 0.24], [944, 48, 0.28], [988, 38, 0.34], [1024, 34, 0.38],
+    [168, 52, 0.3],
+    [192, 92, 0.22],
+    [214, 68, 0.26],
+    [276, 44, 0.32],
+    [298, 96, 0.2],
+    [322, 74, 0.24],
+    [344, 48, 0.3],
+    [398, 62, 0.26],
+    [420, 42, 0.32],
+    [446, 36, 0.36],
+    [894, 44, 0.3],
+    [918, 64, 0.24],
+    [944, 48, 0.28],
+    [988, 38, 0.34],
+    [1024, 34, 0.38],
   ];
   for (let i = 0; i < nearPines.length; i++) {
     const [px, ph, haze] = nearPines[i];
@@ -565,7 +608,7 @@ export function draw(c) {
     [0.15, 1],
     [0.74, 1],
     [0.84, 0.76],
-    [0.92, 0.30],
+    [0.92, 0.3],
     [1, 0],
   ]);
   fade(0, 0, 0, 96, [

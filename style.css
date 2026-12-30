@@ -194,20 +194,19 @@ body {
   visibility: hidden;
 }
 .cols {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
+  display: grid;
+  align-items: end;
   gap: 0 20px;
   left: 72px;
   right: 72px;
   color: var(--ink2);
 }
 .cols .col-name {
-  opacity: 0.86;
+  opacity: 0.92;
   letter-spacing: 0.03em;
 }
 .cols .col-price {
-  opacity: 0.76;
+  opacity: 0.86;
 }
 body.tv .cols {
   left: 96px;

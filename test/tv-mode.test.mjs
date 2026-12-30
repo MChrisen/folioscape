@@ -271,9 +271,8 @@ test('columnLayout preserves normal margins for tv=false and enforces >=96px saf
     assert.ok(Math.abs(usedNormal - 1920) < 0.01);
     assert.ok(Math.abs(usedTv - 1920) < 0.01);
   }
-  assert.equal(columnLayout(4, false).margin, 72);
-  assert.equal(columnLayout(8, false).margin, 52);
-  assert.equal(columnLayout(9, false).margin, 44);
+  /* the columns always start level with the total above them */
+  for (const cols of [1, 4, 6, 8, 9]) assert.equal(columnLayout(cols, false).margin, 72);
 });
 
 /* ---- 4. Screen Wake Lock API & toggleFull ---- */

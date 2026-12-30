@@ -376,7 +376,7 @@ export default {
   'clock.12': '12 timer',
   'hemisphere.north': 'Nordlige halvkugle',
   'hemisphere.south': 'Sydlige halvkugle',
-  'market.auto': 'Automatisk (største andel)',
+  'market.auto': 'Automatisk',
   'market.US': 'USA (New York)',
   'market.CO': 'Danmark (København)',
   'market.ST': 'Sverige (Stockholm)',

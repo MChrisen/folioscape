@@ -112,6 +112,16 @@ test('hidden stock is excluded from HOLD, OTHERS, and SMALL_REST, yet counts 100
   assert.ok(Math.abs(D.dayPct(20) - 10) < 0.05, `expected ~10% portfolio gain, got ${D.dayPct(20)}`);
   assert.ok(Math.abs((D.PREV * D.dayPct(20)) / 100 - 200) < 1, 'dollar gain includes hidden stock');
 
+  /* +20% is far above the +5% of a visit, but a hidden stock never comes by, and its name is nowhere */
+  assert.deepEqual(
+    D.stocksNow(20).map((x) => x.n),
+    ['Microsoft'],
+  );
+  assert.deepEqual(
+    D.OWNED.map((x) => x.n),
+    ['Microsoft'],
+  );
+
   /* weekUntil still includes hidden AMD's weekly gain */
   const wk = D.weekUntil('2026-12-23');
   assert.ok(wk && wk.amount > 0, 'weekUntil includes hidden stock gain');
@@ -216,6 +226,13 @@ test('validate.js, store.js, and merge.js preserve, validate, and merge hidden c
   assert.deepEqual(merged.state.hidden, { 'SYM:AMD': true, 'SYM:NVDA': true });
   assert.deepEqual(merged.clashes, []);
 
+  /* so are the names you have given the stocks */
+  const named = (labels) => complete({ ...legacy, labels });
+  assert.deepEqual(merge(named({ A: 'Old' }), named({ A: 'New' }), named({ A: 'Old', B: 'Theirs' })).state.labels, {
+    A: 'New',
+    B: 'Theirs',
+  });
+
   /* Merging legacy states without hidden property does not throw */
   const legacyMerge = merge(legacy, { ...legacy, hidden: { 'SYM:AMD': true } }, legacy);
   assert.deepEqual(legacyMerge.state.hidden, { 'SYM:AMD': true });
@@ -229,14 +246,22 @@ test('collectCalendar parses Yahoo calendarEvents { raw } dates (confirmed vs ra
   /* Single confirmed date with after-close timestamp */
   const confirmedTs = Math.floor(times('2027-01-27').close / 1000);
   assert.deepEqual(
-    collectCalendar(wrap({ earningsDate: [{ raw: confirmedTs, fmt: '2027-01-27' }], isEarningsDateEstimate: false }), 'AAPL', now),
+    collectCalendar(
+      wrap({ earningsDate: [{ raw: confirmedTs, fmt: '2027-01-27' }], isEarningsDateEstimate: false }),
+      'AAPL',
+      now,
+    ),
     { date: '2027-01-27', before: false, when: 'after', estimate: false },
   );
 
   /* Single confirmed midnight UTC timestamp does NOT shift backward to previous day */
   const midnightTs = Math.floor(Date.parse('2027-01-28T00:00:00Z') / 1000);
   assert.deepEqual(
-    collectCalendar(wrap({ earningsDate: [{ raw: midnightTs, fmt: '2027-01-28' }], isEarningsDateEstimate: false }), 'NOVO-B.CO', now),
+    collectCalendar(
+      wrap({ earningsDate: [{ raw: midnightTs, fmt: '2027-01-28' }], isEarningsDateEstimate: false }),
+      'NOVO-B.CO',
+      now,
+    ),
     { date: '2027-01-28', before: false, when: null, estimate: false },
   );
 

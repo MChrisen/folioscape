@@ -92,7 +92,16 @@ function dimControls() {
     strengths = DIM_STRENGTH.some(([v]) => Math.abs(v - d.strength) < 0.01)
       ? DIM_STRENGTH
       : [[d.strength, ''], ...DIM_STRENGTH];
-  return `<div class="dim-controls"><label><span>${t('dim.start')}</span><select data-f="dim-start" data-dim="start">${options(starts.map((h) => [h, clockFloat(h)]), d.start)}</select></label><label><span>${t('dim.end')}</span><select data-f="dim-end" data-dim="end">${options(ends.map((h) => [h, clockFloat(h)]), d.end)}</select></label><label><span>${t('dim.strength')}</span><select data-f="dim-strength" data-dim="strength">${options(strengths.map(([v, k]) => [v, k ? t(k) : `${Math.round(v * 100)}%`]), d.strength)}</select></label></div>`;
+  return `<div class="dim-controls"><label><span>${t('dim.start')}</span><select data-f="dim-start" data-dim="start">${options(
+    starts.map((h) => [h, clockFloat(h)]),
+    d.start,
+  )}</select></label><label><span>${t('dim.end')}</span><select data-f="dim-end" data-dim="end">${options(
+    ends.map((h) => [h, clockFloat(h)]),
+    d.end,
+  )}</select></label><label><span>${t('dim.strength')}</span><select data-f="dim-strength" data-dim="strength">${options(
+    strengths.map(([v, k]) => [v, k ? t(k) : `${Math.round(v * 100)}%`]),
+    d.strength,
+  )}</select></label></div>`;
 }
 function roomControls({ dimTonight = null, roomNote = null, roomBusy = false }) {
   if (!SERVER) return '';

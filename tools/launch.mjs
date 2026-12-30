@@ -1,4 +1,5 @@
 // Helpers for desktop and terminal launch: LAN URL selection, --open flag, and OS browser launch.
+import { isLocalHost } from './access.mjs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 
@@ -20,7 +21,8 @@ export function pickLanUrls(interfaces = os.networkInterfaces(), port = 8787) {
     for (const info of list) {
       if (!info || info.internal) continue;
       if (info.family !== 'IPv4' && info.family !== 4) continue;
-      if (typeof info.address !== 'string' || !info.address || seen.has(info.address)) continue;
+      if (!isLocalHost(info.address) || seen.has(info.address))
+        continue; /* never an address the server itself would refuse */
       seen.add(info.address);
       ips.push(info.address);
     }
@@ -32,9 +34,7 @@ export function pickLanUrls(interfaces = os.networkInterfaces(), port = 8787) {
 /** True when --open is passed or FOLIOSCAPE_OPEN is set to 1 or true. */
 export function wantsOpen(argv = process.argv.slice(2), env = process.env) {
   return Boolean(
-    (Array.isArray(argv) && argv.includes('--open')) ||
-      env?.FOLIOSCAPE_OPEN === '1' ||
-      env?.FOLIOSCAPE_OPEN === 'true',
+    (Array.isArray(argv) && argv.includes('--open')) || env?.FOLIOSCAPE_OPEN === '1' || env?.FOLIOSCAPE_OPEN === 'true',
   );
 }
 

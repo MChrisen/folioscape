@@ -2,7 +2,7 @@
 # Optional display power and hardware brightness helper for Raspberry Pi OS (Wayland).
 #
 # Usage:
-#   folioscape-screen.sh off           # Turn the display off (saves 20-30 W, no night glow, pauses WebGL)
+#   folioscape-screen.sh off           # Turn the display off (the monitor sleeps, no glow at night)
 #   folioscape-screen.sh on            # Turn the display back on
 #   folioscape-screen.sh dim [level]   # Lower monitor backlight brightness via DDC/CI (default: 25)
 #   folioscape-screen.sh bright [level]# Raise monitor backlight brightness via DDC/CI (default: 80)

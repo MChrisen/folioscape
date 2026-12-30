@@ -328,8 +328,8 @@ export function columnLayout(cols, tv = TV) {
     };
   if (cols <= 4) return fit(36, 54, 36, 72, 20);
   if (cols <= 6) return fit(32, 47, 34, 72, 20);
-  if (cols <= 8) return fit(28, 38, 28, 52, 14);
-  return fit(26, 34, 26, 44, 12);
+  if (cols <= 8) return fit(28, 38, 28, 72, 14);
+  return fit(26, 34, 26, 72, 12);
 }
 const COLS = NH + (OTHERS ? 1 : 0),
   TYPE = columnLayout(COLS),
@@ -340,6 +340,14 @@ const COLS = NH + (OTHERS ? 1 : 0),
       (t) => (width(t, 600) * TYPE.name * 1.03) / 30 <= COLW,
       HOLD.map((x) => x.label),
     ).replace(/[&<]/g, (x) => (x === '&' ? '&amp;' : '&lt;'));
+/* The last column ends level with the clock, and it is as wide as its widest likely number, not as wide as the number it shows right now:
+   otherwise every column would move a little sideways each time a digit changes */
+const LAST = Math.ceil(
+  Math.max(
+    (Math.max(width('+8.88%', 500), width('−18.8%', 500)) * TYPE.pct) / 30 + TYPE.pct * 0.62,
+    ...HOLD.concat(OTHERS || []).map((h) => (width(label(h), 600) * TYPE.name * 1.03) / 30),
+  ),
+);
 /* a price: the share's own currency. The ninth column is money in the base currency */
 const price = (k, v) => {
   const [a, b] = v === true ? [KR.before, KR.after] : currency(v);
@@ -407,7 +415,7 @@ export default {
   weekdayHtml: (c) =>
     head(c, isGuest() ? week(c) : '') +
     `
-<div class="cols" style="bottom:${SAFE.bottom}px${COLS > 6 || TV ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
+<div class="cols" style="bottom:${SAFE.bottom}px;grid-template-columns:repeat(${Math.max(4, COLS) - 1},minmax(0,1fr)) ${LAST}px${COLS > 6 || TV ? `;left:${TYPE.margin}px;right:${TYPE.margin}px;gap:0 ${TYPE.gap}px` : ''}">${c.HOLD.map((h, i) => column(c, h, i, i)).join('')}${OTHERS ? column(c, { ...OTHERS, v: true }, NH, 'o') : ''}</div>`,
   weekendHtml: (c) => (
     nameSize(c),
     head(

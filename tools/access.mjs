@@ -28,9 +28,13 @@ const isPrivateIpv4 = (s) => {
       (a === 100 && b >= 64 && b <= 127)
     );
   },
-  LOCAL_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.local$/,
+  /* names only a home network or Tailscale can answer for: raspberrypi, pi.local, pi.lan, pi.fritz.box, pi.tail1234.ts.net */
+  LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',
+  LOCAL_NAME = new RegExp(
+    `^(?=.*[a-z])${LABEL}(?:(?:\\.${LABEL})*\\.(?:local|lan|home|internal|home\\.arpa|fritz\\.box|ts\\.net))?$`,
+  ),
   validPort = (p) => p === undefined || (+p >= 1 && +p <= 65535);
-/** Only loopback, RFC1918 private LAN, Tailscale CGNAT (100.64-127.*), and *.local hostnames */
+/** Only this machine, the home network, Tailscale (100.64-127.*), and names that cannot belong to a page on the internet */
 export function isLocalHost(h) {
   if (typeof h !== 'string') return false;
   const raw = h.trim().toLowerCase();

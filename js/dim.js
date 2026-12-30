@@ -43,9 +43,7 @@ export function dimAlpha(nowMs = clock(), cfg = dimConfig(), tonightState = toni
   const { h, m } = localTime(nowMs),
     sched = cfg.on ? nightAt(h + m / 60, cfg.start, cfg.end) * cfg.strength : 0,
     cinema =
-      tonightState?.on && (tonightState.until == null || tonightState.until > nowMs)
-        ? Math.max(cfg.strength, DARK)
-        : 0;
+      tonightState?.on && (tonightState.until == null || tonightState.until > nowMs) ? Math.max(cfg.strength, DARK) : 0;
   return Math.max(sched, cinema);
 }
 

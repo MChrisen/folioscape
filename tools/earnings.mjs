@@ -15,13 +15,7 @@ const relevant = (s) => typeof s === 'string' && s.length > 0 && !/=X$|^\^/.test
     a?.source === b?.source;
 
 /** Persistent 24-hour earnings cache backed by earnings.json in `dir` */
-export async function createEarningsCache({
-  dir,
-  fetchCalendar,
-  now = Date.now,
-  write = writeAtomic,
-  pause = 0,
-} = {}) {
+export async function createEarningsCache({ dir, fetchCalendar, now = Date.now, write = writeAtomic, pause = 0 } = {}) {
   const file = path.join(dir, 'earnings.json');
   const raw = await readJson(file);
   const updated = {},

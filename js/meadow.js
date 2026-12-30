@@ -73,9 +73,10 @@ export function init() {
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
-/** Bake the flower plate lazily in small strips per frame so startup never hits Windows GPU TDR */
-export function update(needed, sync = false) {
-  if (!gl || !bakeFb || bakeStrip >= STRIPS || (!needed && !sync)) return;
+/** Bakes the plate a few strips per frame from the start, so no single frame is long enough to upset a slow GPU.
+    It holds the everyday grass as well as the flowers, so every day needs it */
+export function update(sync = false) {
+  if (!gl || !bakeFb || bakeStrip >= STRIPS) return;
   if (!bakeProg) bakeProg = prog(QUAD, MEADOW);
   gl.bindFramebuffer(gl.FRAMEBUFFER, bakeFb);
   gl.viewport(0, 0, PB, PD);

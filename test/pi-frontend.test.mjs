@@ -215,7 +215,12 @@ test('memory.milestones does not falsely celebrate when a large buy on a slightl
     manual: [buy('A', '2024-01-02', 1000), buy('A', '2024-06-03', 420)],
     market: m,
   });
-  const h = M.history({ stocks: [...res.now, ...res.earlier], weeks: m.weeks('2024-01-02'), market: m, today: '2024-07-01' });
+  const h = M.history({
+    stocks: [...res.now, ...res.earlier],
+    weeks: m.weeks('2024-01-02'),
+    market: m,
+    today: '2024-07-01',
+  });
   assert.deepEqual(M.milestones(h.points, 'DKK'), []);
 });
 
@@ -223,7 +228,7 @@ test('memory.milestones does not falsely celebrate when a large buy on a slightl
 page({});
 delete document.documentElement.dataset.server;
 const { columnLayout } = await import('../js/layers.js');
-const { SLOTS, assignPlateSlots, rewritePlate, prepare } = await import('../js/themes/index.js');
+const { SLOTS, assignPlateSlots, rewritePlate, ensureCompiled } = await import('../js/themes/index.js');
 const { festive } = await import('../js/season.js');
 const { SEQUENCES } = await import('../js/sequences.js');
 const { Odo } = await import('../js/odo.js');
@@ -250,7 +255,9 @@ test('layers.js has no zoom:.8 and keeps legible font sizes within 1920px for 1.
 test('themes/index.js frees unit 13, supports unlimited themes via dynamic slots, and rewrites all uPlate calls cleanly', () => {
   assert.ok(SLOTS.length <= 3);
   assert.ok(!SLOTS.includes(13), 'unit 13 must stay free below the 16-unit WebGL2 cap');
-  assert.equal(typeof prepare, 'function');
+  /* a theme is only new once: the shaders are not built again for something already in them */
+  assert.equal(typeof ensureCompiled([0, -1]), 'boolean');
+  assert.equal(ensureCompiled([0, -1]), false);
 
   /* simulate 6 company themes sharing 3 slots across 2->3 crossfade and eviction */
   const owners = [-1, -1, -1],
@@ -289,7 +296,6 @@ test('themes/index.js frees unit 13, supports unlimited themes via dynamic slots
     assert.doesNotMatch(out, /\buPlate\b/, `${name}.js still contains raw uPlate`);
     assert.match(out, /samplePlateLod\(uPlateSlot\[2\],/);
   }
-  assert.doesNotMatch(readJs('js/main.js'), /\bprepare\s*\(/, 'main.js must not eagerly call prepare() at startup');
 });
 
 test('main.js winter antics fix keeps night and regular antics active in January/February snow', () => {
@@ -312,12 +318,34 @@ test('main.js winter antics fix keeps night and regular antics active in January
 
   /* verify both night antics and regular daytime antics are allowed in January snow */
   const byId = Object.fromEntries(SEQUENCES.map((q) => [q.id, q]));
-  const janNight = { theme: '', special: '', night: true, dry: true, d: 0.5, t: 'night', x: 800, christmas: false, december: false, snow: true };
+  const janNight = {
+    theme: '',
+    special: '',
+    night: true,
+    dry: true,
+    d: 0.5,
+    t: 'night',
+    x: 800,
+    christmas: false,
+    december: false,
+    snow: true,
+  };
   assert.equal(byId.stargazing.can(janNight), true);
   assert.equal(byId.fireflies.can(janNight), true);
   assert.equal(byId.stargazing.can({ ...janNight, christmas: true }), false);
 
-  const janDay = { theme: '', special: '', night: false, dry: true, d: 0.8, t: 'day', x: 900, christmas: false, december: false, snow: true };
+  const janDay = {
+    theme: '',
+    special: '',
+    night: false,
+    dry: true,
+    d: 0.8,
+    t: 'day',
+    x: 900,
+    christmas: false,
+    december: false,
+    snow: true,
+  };
   assert.equal(byId.swing.can(janDay), true);
   assert.equal(byId.theHat.can(janDay), true);
   assert.equal(byId.dance.can(janDay), true);
@@ -334,7 +362,11 @@ test('odo.js toggles will-change only while animating and style.css removes stat
 
   let val = 10;
   const el = document.createElement('span');
-  const odo = new Odo(el, () => val, (v) => String(v));
+  const odo = new Odo(
+    el,
+    () => val,
+    (v) => String(v),
+  );
   /* at rest after initial set(true): no will-change */
   for (const d of odo.ds) assert.ok(!d.i.style.willChange);
 

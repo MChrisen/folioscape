@@ -1,14 +1,14 @@
-# Runs folioscape-kiosk-refresh.service every night at 03:05.
+# Runs folioscape-kiosk-refresh.service every morning at 06:35, when the screen is on again.
 # Install:
 #   cp docs/pi/folioscape-kiosk-refresh.service docs/pi/folioscape-kiosk-refresh.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now folioscape-kiosk-refresh.timer
 
 [Unit]
-Description=Restart Folioscape kiosk Chromium daily at 03:05
+Description=Restart Folioscape kiosk Chromium daily at 06:35
 
 [Timer]
-OnCalendar=*-*-* 03:05:00
+OnCalendar=*-*-* 06:35:00
 Persistent=false
 
 [Install]

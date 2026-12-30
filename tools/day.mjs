@@ -135,7 +135,11 @@ async function withKey(url) {
       key = { cookie, c };
     }
     try {
-      return await fetchJson(`${url}&crumb=${encodeURIComponent(key.c)}`, { cookie: key.cookie }, { sharedLimit: false });
+      return await fetchJson(
+        `${url}&crumb=${encodeURIComponent(key.c)}`,
+        { cookie: key.cookie },
+        { sharedLimit: false },
+      );
     } catch (e) {
       if (e.code !== 401 && e.code !== 403) throw e;
       key = null;
@@ -299,7 +303,11 @@ export function collectCalendar(answer, sym = '', now = Date.now()) {
   const first = upcoming[0],
     estimate = Boolean(earn.isEarningsDateEstimate || raw.length > 1);
   return {
-    ...earningsDay(first.date, first.hasTime ? first.ms < times(first.date).open : false, sym ? marketOfSymbol(sym) : undefined),
+    ...earningsDay(
+      first.date,
+      first.hasTime ? first.ms < times(first.date).open : false,
+      sym ? marketOfSymbol(sym) : undefined,
+    ),
     when: first.hasTime ? when(sym, first.ms) : null,
     estimate,
   };

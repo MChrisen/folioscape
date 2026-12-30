@@ -34,9 +34,7 @@ async function fetchCommonsPd(file) {
 const out = {};
 for (const s of ['SPCX', 'TSLA', 'PLTR', 'ANT', 'NVDA', 'GOOGL', 'GOOG', 'AMZN']) {
   const k = KNOWN.find((a) => a.sym === s);
-  let r = PD_FILE[s]
-    ? await fetchCommonsPd(PD_FILE[s])
-    : await findLogo({ ticker: s, name: k.name, isin: k.isin });
+  let r = PD_FILE[s] ? await fetchCommonsPd(PD_FILE[s]) : await findLogo({ ticker: s, name: k.name, isin: k.isin });
   if (!r.svg || !/^(public domain|cc0)/i.test(r.licence)) {
     console.log(s, 'is left out:', r.refused || r.licence);
     process.exitCode = 1;

@@ -116,20 +116,75 @@ test('day-history saves compact daily curves, avoids SD-card churn, prunes beyon
     });
 
     /* Initial save writes compact file (without volatile fields) */
-    assert.equal(await history.saveDay(makeSnap('2026-12-10', [[0, 100], [10, 101]])), true);
+    assert.equal(
+      await history.saveDay(
+        makeSnap('2026-12-10', [
+          [0, 100],
+          [10, 101],
+        ]),
+      ),
+      true,
+    );
     assert.equal(writeCount, 1);
     const saved = JSON.parse(await fs.readFile(path.join(dir, 'days', '2026-12-10.json'), 'utf8'));
-    assert.deepEqual(saved, { day: '2026-12-10', stocks: { AAPL: { close: 100, p: [[0, 100], [10, 101]] } } });
+    assert.deepEqual(saved, {
+      day: '2026-12-10',
+      stocks: {
+        AAPL: {
+          close: 100,
+          p: [
+            [0, 100],
+            [10, 101],
+          ],
+        },
+      },
+    });
 
     /* Identical snapshot and tiny 1-slot update do NOT hammer SD card */
-    assert.equal(await history.saveDay(makeSnap('2026-12-10', [[0, 100], [10, 101]])), false);
-    assert.equal(await history.saveDay(makeSnap('2026-12-10', [[0, 100], [10, 101], [11, 101.2]])), false);
+    assert.equal(
+      await history.saveDay(
+        makeSnap('2026-12-10', [
+          [0, 100],
+          [10, 101],
+        ]),
+      ),
+      false,
+    );
+    assert.equal(
+      await history.saveDay(
+        makeSnap('2026-12-10', [
+          [0, 100],
+          [10, 101],
+          [11, 101.2],
+        ]),
+      ),
+      false,
+    );
     assert.equal(writeCount, 1);
 
     /* Significant slot jump (>= 6 slots) or force=true writes */
-    assert.equal(await history.saveDay(makeSnap('2026-12-10', [[0, 100], [10, 101], [18, 103]])), true);
+    assert.equal(
+      await history.saveDay(
+        makeSnap('2026-12-10', [
+          [0, 100],
+          [10, 101],
+          [18, 103],
+        ]),
+      ),
+      true,
+    );
     assert.equal(writeCount, 2);
-    assert.equal(await history.saveDay(makeSnap('2026-12-10', [[0, 100], [10, 101], [19, 103.5]]), { force: true }), true);
+    assert.equal(
+      await history.saveDay(
+        makeSnap('2026-12-10', [
+          [0, 100],
+          [10, 101],
+          [19, 103.5],
+        ]),
+        { force: true },
+      ),
+      true,
+    );
     assert.equal(writeCount, 3);
 
     /* Save 12 more days (13 total) -> pruned cleanly to MAX_DAYS (10) */
@@ -147,7 +202,13 @@ test('day-history saves compact daily curves, avoids SD-card churn, prunes beyon
       '2026-12-21',
       '2026-12-22',
     ];
-    for (const d of days) await history.saveDay(makeSnap(d, [[0, 100], [50, 102]]));
+    for (const d of days)
+      await history.saveDay(
+        makeSnap(d, [
+          [0, 100],
+          [50, 102],
+        ]),
+      );
 
     const onDisk = (await fs.readdir(path.join(dir, 'days'))).sort();
     assert.equal(onDisk.length, MAX_DAYS);
@@ -361,7 +422,14 @@ test('board-api handles indefinite guest, POST /api/show-weekend, and PUT /api/d
     /* POST /api/show-weekend: auth, origin, default, clamping, SSE broadcast */
     assert.equal((await call('POST', '/api/show-weekend', { phone: true, body: { minutes: 5 } })).status, 401);
     assert.equal(
-      (await call('POST', '/api/show-weekend', { phone: true, cookie, origin: 'http://evil.example', body: { minutes: 5 } })).status,
+      (
+        await call('POST', '/api/show-weekend', {
+          phone: true,
+          cookie,
+          origin: 'http://evil.example',
+          body: { minutes: 5 },
+        })
+      ).status,
       403,
     );
 
@@ -386,7 +454,14 @@ test('board-api handles indefinite guest, POST /api/show-weekend, and PUT /api/d
     assert.deepEqual(board.dimTonight(), { on: false, until: null });
     assert.equal((await call('PUT', '/api/dim-tonight', { phone: true, body: { on: true } })).status, 401);
     assert.equal(
-      (await call('PUT', '/api/dim-tonight', { phone: true, cookie, origin: 'http://evil.example', body: { on: true } })).status,
+      (
+        await call('PUT', '/api/dim-tonight', {
+          phone: true,
+          cookie,
+          origin: 'http://evil.example',
+          body: { on: true },
+        })
+      ).status,
       403,
     );
     assert.equal((await call('PUT', '/api/dim-tonight', { phone: true, cookie, body: { on: 'yes' } })).status, 400);

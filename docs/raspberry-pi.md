@@ -2,7 +2,7 @@
 
 # Raspberry Pi 5
 
-These steps are for Raspberry Pi OS (64-bit) with a desktop (Wayland / `labwc`). Ready-to-use service files and scripts live in [`docs/pi/`](pi/).
+These steps are for Raspberry Pi OS (64-bit) with a desktop (Wayland / `labwc`). **The project has not yet tried them on a Pi 5 itself**, so expect to adjust a path or two, and please [tell us](https://github.com/MChrisen/folioscape/issues) what you had to change. Ready-to-use service files and scripts live in [`docs/pi/`](pi/).
 
 ## 1. Get Folioscape
 
@@ -35,7 +35,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now systemd-time-wait-sync folioscape.service
 ```
 
-The service waits for the network and system clock before starting, caps memory at `512M`, stops cleanly on `SIGTERM`, and restarts itself after 5 seconds if anything fails.
+The service waits for the network and system clock before starting, stops cleanly, and restarts itself after 5 seconds if anything fails. It also asks for at most 512 MB of memory; Raspberry Pi OS only enforces that when the memory controller is switched on (`cat /sys/fs/cgroup/cgroup.controllers` lists `memory`).
 
 ## 3. Open the board as a self-healing kiosk
 
@@ -46,20 +46,29 @@ chmod +x docs/pi/folioscape-kiosk-start.sh docs/pi/folioscape-screen.sh
 mkdir -p ~/.config/systemd/user
 cp docs/pi/folioscape-kiosk.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now folioscape-kiosk.service
 ```
+
+Then let the desktop start it when it logs in. `labwc` does not start user services by itself, so this line is needed:
+
+```bash
+mkdir -p ~/.config/labwc
+cat >> ~/.config/labwc/autostart <<'EOF'
+systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+systemctl --user --no-block start folioscape-kiosk.service
+EOF
+```
+
+Reboot once and check that the board comes up on its own.
 
 [`docs/pi/folioscape-kiosk-start.sh`](pi/folioscape-kiosk-start.sh) handles three things automatically:
 
 - **No broken screen after a power cut.** It polls `http://127.0.0.1:8787/api/health` for up to 60 seconds before starting Chromium, so a reboot never lands on `ERR_CONNECTION_REFUSED`.
 - **Automatic crash recovery.** Because Chromium runs under `systemd --user` with `Restart=always`, a tab or browser crash brings the board back within seconds.
-- **Wayland GPU acceleration and RAM cache.** Chromium opens `http://127.0.0.1:8787/?screen` with V3D hardware rasterisation and stores its disk cache in `/tmp/chromium-cache` instead of on the SD card.
-
-If `graphical-session.target` does not pull in your user service automatically on desktop login, add `systemctl --user start folioscape-kiosk.service` to `~/.config/labwc/autostart` (after importing `WAYLAND_DISPLAY` and `DISPLAY`).
+- **Wayland GPU acceleration and RAM cache.** Chromium opens `http://127.0.0.1:8787/?screen` with V3D hardware rasterisation and keeps its disk cache in `/tmp/chromium-cache`, away from the SD card when `/tmp` is in memory (see step 6).
 
 ## 4. Daily clean refresh
 
-Long-running Chromium processes on Mesa V3D can accumulate graphics and V8 memory over weeks. Install the refresh timer to restart Chromium cleanly at `03:05` every night:
+A browser that runs for weeks can slowly use more memory. Install the refresh timer to restart Chromium cleanly at `06:35` every morning, just after the screen is switched on in step 7:
 
 ```bash
 cp docs/pi/folioscape-kiosk-refresh.service docs/pi/folioscape-kiosk-refresh.timer ~/.config/systemd/user/
@@ -81,7 +90,7 @@ http://127.0.0.1:8787/?bench
 
 A wall board runs 24/7. Three small system settings keep writes off the SD card and recover automatically from kernel freezes.
 
-**RAM cache for Chromium.** Already enabled in `folioscape-kiosk-start.sh` via `--disk-cache-dir=/tmp/chromium-cache`. Check with `df -h /tmp` that `/tmp` is mounted on `tmpfs` (RAM); if not, add `tmpfs /tmp tmpfs defaults,noatime,nosuid,nodev,size=256M 0 0` to `/etc/fstab`.
+**RAM cache for Chromium.** Set in `folioscape-kiosk-start.sh` with `--disk-cache-dir=/tmp/chromium-cache`. Check with `df -h /tmp` that `/tmp` is mounted on `tmpfs` (RAM); if not, add `tmpfs /tmp tmpfs defaults,noatime,nosuid,nodev,size=256M 0 0` to `/etc/fstab`.
 
 **Keep system logs in RAM (`journald`).** Prevent continuous log writes to the SD card:
 
@@ -114,7 +123,7 @@ First turn off the desktop's own screen blanking in `sudo raspi-config` under *D
 
 Folioscape's **Dim the screen at night** setting darkens the image, while [`docs/pi/folioscape-screen.sh`](pi/folioscape-screen.sh) can power the display down completely at night and dim its hardware backlight in the evening:
 
-- **`off` / `on` via `wlr-randr`** switches the Wayland display output off at night — saving 20–30 W, eliminating IPS backlight glow, and letting WebGL pause while the screen is asleep.
+- **`off` / `on` via `wlr-randr`** switches the display output off at night, so the monitor goes to sleep and there is no glow in a dark room.
 - **`dim` / `bright` via `ddcutil`** adjusts the monitor's own hardware brightness (`VCP 10`) if your monitor supports DDC/CI. Install with `sudo apt install ddcutil` and make sure your user is in the `i2c` group (`sudo usermod -aG i2c "$USER"`).
 
 Schedule it with `crontab -e`:

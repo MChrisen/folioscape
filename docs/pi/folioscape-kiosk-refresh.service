@@ -1,4 +1,4 @@
-# Restarts Chromium cleanly once a day so long-running Mesa V3D and V8 memory is reclaimed.
+# Restarts Chromium cleanly once a day so memory used over weeks is given back.
 # Install alongside folioscape-kiosk-refresh.timer in ~/.config/systemd/user/.
 
 [Unit]

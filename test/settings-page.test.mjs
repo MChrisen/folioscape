@@ -198,7 +198,10 @@ test('price errors render in both the desktop sidebar and mobile status line', a
   lines[0].say('portfolio', 1);
   await until(() => /mobileOnly price-error/.test(root.querySelector('header').innerHTML));
   const head = root.querySelector('header').innerHTML;
-  assert.match(head, /<span class="mobileOnly price-error" role="alert">New prices cannot be fetched right now<\/span>/);
+  assert.match(
+    head,
+    /<span class="mobileOnly price-error" role="alert">New prices cannot be fetched right now<\/span>/,
+  );
   assert.match(head, /<p class="price-error" role="alert">New prices cannot be fetched right now<\/p>/);
   oldPrices = [];
 });

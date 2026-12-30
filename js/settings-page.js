@@ -2,7 +2,7 @@
 import { Market } from './portfolio/prices.js';
 import { readFile, template, fileCurrency, alreadyIn } from './portfolio/import.js';
 import { alignAccounts } from './portfolio/fingerprint.js';
-import { calculate, overTime, difference, contains, pcs } from './portfolio/engine.js';
+import { calculate, overTime, linesOf, difference, contains, pcs } from './portfolio/engine.js';
 import * as store from './portfolio/store.js';
 import { hasTrades, version } from './portfolio/validate.js';
 import { merge } from './portfolio/merge.js';
@@ -11,7 +11,17 @@ import { landscape } from './landscape.js';
 import { Odo, measure } from './odo.js';
 import * as settings from './settings.js';
 import { t, has, lang, num, signed, percent, date as day, list, clock } from './i18n.js';
-import { nameInText, getBase, money, moneySigned, price, unit, pair, homeCurrency, dayRate, short as shortMoney } from './currency.js';
+import {
+  nameInText,
+  getBase,
+  money,
+  moneySigned,
+  price,
+  unit,
+  pair,
+  homeCurrency,
+  short as shortMoney,
+} from './currency.js';
 import { sheet, esc as e, typed, options, download, reason } from './config/sheet.js';
 import { request } from './request.js';
 import { tradeForm } from './config/trade-form.js';
@@ -32,6 +42,7 @@ import {
   phoneQrSheet,
 } from './config/preferences.js';
 import * as memory from './memory.js';
+import { holdingDay, tradesOf } from './day-result.js';
 import { reportsOn } from './reports.js';
 const short = (d) => day(d, 'short'),
   today = () => new Date().toLocaleDateString('sv-SE'),
@@ -67,7 +78,16 @@ export function nextMilestone(x, currency = 'DKK') {
   return min;
 }
 /** Merges live api/day prices into calculated portfolio R, plus TWR, total return, movers, visitors, earnings and milestones */
-export function computeLiveSummary({ R, day = null, market, base = getBase(), earnings = {}, yahoo = {}, todayStr = today() }) {
+export function computeLiveSummary({
+  R,
+  day = null,
+  lines = [],
+  market,
+  base = getBase(),
+  earnings = {},
+  yahoo = {},
+  todayStr = today(),
+}) {
   if (!R) return null;
   const dayStocks = day?.stocks || null,
     hasLive = !!(dayStocks && Object.keys(dayStocks).length > 0),
@@ -75,64 +95,38 @@ export function computeLiveSummary({ R, day = null, market, base = getBase(), ea
   let totalValue = 0,
     prevTotal = 0,
     localDiff = 0,
+    result = 0,
     anyLive = false;
-  for (const x of R.now) {
-    const s = hasLive && x.sym ? dayStocks[x.sym] : null,
-      v = hasLive ? dayRate(dayStocks, x.currency, base) : null,
-      ok =
-        !!s &&
-        !!v &&
-        Number.isFinite(s.price) &&
-        Number.isFinite(s.close) &&
-        s.close > 0 &&
-        Number.isFinite(v.price) &&
-        Number.isFinite(v.close) &&
-        v.close > 0;
-    if (ok) {
-      anyLive = true;
-      const prevVal = x.quantity * s.close * v.close,
-        liveVal = x.quantity * s.price * v.price,
-        dayDiff = liveVal - prevVal,
-        loc = x.quantity * (s.price - s.close) * v.close,
-        dayPct = (s.price / s.close - 1) * 100,
-        gain = liveVal - x.cost,
-        pct = x.cost > 0 ? (gain / x.cost) * 100 : null;
-      totalValue += liveVal;
-      prevTotal += prevVal;
-      localDiff += loc;
-      stocks.set(x.isin, {
-        isin: x.isin,
-        name: x.name,
-        price: s.price,
-        value: liveVal,
-        prevVal,
-        dayDiff,
-        fxDiff: dayDiff - loc,
-        dayPct,
-        gain,
-        pct,
-        live: true,
-      });
-    } else {
-      const val = x.source === 'delisted' ? 0 : x.value;
-      totalValue += val;
-      prevTotal += val;
-      stocks.set(x.isin, {
-        isin: x.isin,
-        name: x.name,
-        price: x.price,
-        value: val,
-        prevVal: val,
-        dayDiff: 0,
-        fxDiff: 0,
-        dayPct: 0,
-        gain: x.gain,
-        pct: x.pct,
-        live: false,
-      });
+  /* the same day as on the wall: with today's trades and dividends, and with what has been sold off since yesterday */
+  for (const x of [...R.now, ...R.earlier]) {
+    const trades = hasLive ? tradesOf(x, lines, day.day || todayStr) : [];
+    if (!x.quantity && !trades.length) continue;
+    const d = hasLive ? holdingDay(x, { stocks: dayStocks, market, day: day.day || todayStr, trades }) : null;
+    if (d) {
+      result += d.now - d.before;
+      prevTotal += d.before;
+      localDiff += d.local;
     }
+    if (!x.quantity) continue;
+    const known = !!d && !d.without,
+      value = known ? d.worth : x.source === 'delisted' ? 0 : x.value,
+      gain = known ? value - x.cost : x.gain;
+    if (known) anyLive = true;
+    if (!d) prevTotal += value;
+    totalValue += value;
+    stocks.set(x.isin, {
+      isin: x.isin,
+      name: x.name,
+      price: known ? d.raw.price : x.price,
+      value,
+      dayDiff: known ? d.now - d.before : 0,
+      dayPct: known ? (d.s.price / d.s.close - 1) * 100 : 0,
+      gain,
+      pct: known ? (x.cost > 0 ? (gain / x.cost) * 100 : null) : x.pct,
+      live: known,
+    });
   }
-  const dayDiff = totalValue - prevTotal,
+  const dayDiff = result,
     dayPct = prevTotal > 0 ? (dayDiff / prevTotal) * 100 : 0,
     fxDiff = dayDiff - localDiff,
     fxPct = prevTotal > 0 ? (fxDiff / prevTotal) * 100 : 0,
@@ -336,6 +330,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       ? computeLiveSummary({
           R,
           day: dayData?.day || null,
+          lines: linesOf(draft, market),
           market,
           base: getBase(),
           earnings: draft.earnings,
@@ -598,19 +593,13 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     if (live.movers.length)
       rows.push([
         t('wall.movers'),
-        live.movers
-          .map((m) => `${m.name} ${mask(moneySigned, m.dayDiff)} (${percent(m.dayPct)})`)
-          .join(' · '),
+        live.movers.map((m) => `${m.name} ${mask(moneySigned, m.dayDiff)} (${percent(m.dayPct)})`).join(' · '),
       ]);
     if (live.anyLive && (Math.abs(live.fxPct) >= 0.15 || Math.abs(live.fxDiff) >= 100))
       rows.push([t('wall.fx'), `${mask(moneySigned, live.fxDiff)} (${percent(live.fxPct)})`]);
     if (live.visitors.length)
-      rows.push([
-        t('wall.visitors'),
-        live.visitors.map((v) => `${v.name} ${percent(v.dayPct)}`).join(' · '),
-      ]);
-    if (live.earningsToday.length)
-      rows.push([t('wall.earningsToday'), list(live.earningsToday.map((x) => x.name))]);
+      rows.push([t('wall.visitors'), live.visitors.map((v) => `${v.name} ${percent(v.dayPct)}`).join(' · ')]);
+    if (live.earningsToday.length) rows.push([t('wall.earningsToday'), list(live.earningsToday.map((x) => x.name))]);
     if (live.nextEarnings)
       rows.push([
         t('wall.nextEarnings'),
@@ -762,7 +751,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
             s = notOk.get(x.isin),
             cf = costFix.get(x.isin),
             lx = live?.stocks.get(x.isin),
-            rowVal = x.source === 'delisted' ? 0 : (lx ? lx.value : x.value),
+            rowVal = x.source === 'delisted' ? 0 : lx ? lx.value : x.value,
             rowGain = lx ? lx.gain : x.gain,
             rowPct = lx ? lx.pct : x.pct,
             isHidden = !!draft.hidden?.[x.isin];
@@ -781,11 +770,11 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
   }
   const details = (x, accounts, cf = null) => {
     const n = R.notes
-      .filter(
-        (n) =>
-          n.isin === x.isin || (x.wasCalled.length && R.switches.some((s) => s.from === n.isin && s.to === x.isin)),
-      )
-      .filter((n, i, l) => l.findIndex((m) => m.date === n.date && m.text === n.text) === i),
+        .filter(
+          (n) =>
+            n.isin === x.isin || (x.wasCalled.length && R.switches.some((s) => s.from === n.isin && s.to === x.isin)),
+        )
+        .filter((n, i, l) => l.findIndex((m) => m.date === n.date && m.text === n.text) === i),
       lx = live?.stocks.get(x.isin),
       curPrice = lx?.live ? lx.price : x.price,
       isHidden = !!draft.hidden?.[x.isin],
@@ -798,7 +787,13 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     if (!(val >= 0 && qty > 0)) return '';
     const base = getBase(),
       total = qty * val,
-      parts = [t('fix.calc', { count: pcs(qty), price: price(val, cur), total: money(total, { cur, digits: cur === base ? 0 : 2 }) })];
+      parts = [
+        t('fix.calc', {
+          count: pcs(qty),
+          price: price(val, cur),
+          total: money(total, { cur, digits: cur === base ? 0 : 2 }),
+        }),
+      ];
     if (cur && cur !== base) {
       const r = market.rate(cur, base, d) || market.currency(cur, d);
       if (r) parts.push(t('fix.calcApprox', { base: money(total * r) }));
@@ -884,9 +879,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         .filter(Boolean)
         .sort()
         .at(-1),
-      manualAfterCount = latestFileTo
-        ? draft.manual.filter((m) => (m.date || m.added || '') > latestFileTo).length
-        : 0,
+      manualAfterCount = latestFileTo ? draft.manual.filter((m) => (m.date || m.added || '') > latestFileTo).length : 0,
       others = new Map();
     for (const f of file)
       for (const a of f.others || []) {
@@ -904,10 +897,32 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         `<li><b>${e(x.name)}</b><span>${e(t('mine.' + x.kind, { count: pcs(x.quantity), price: price(x.price, x.currency) }))}</span><span class="muted">${[x.date ? short(x.date) : '', x.account !== OWN ? e(accountName(x.account)) : ''].filter(Boolean).join(' · ')}</span><button class="text" data-g="editTrade" data-i="${e(x.id)}" data-f="h${e(x.id)}" aria-label="${e(t('mine.edit', { name: x.name }))}">${t('edit')}</button></li>`;
     ground.innerHTML = `${look ? `<section aria-labelledby="i-look"><h2 id="i-look">${t('look')}</h2><ul class="look">${look}</ul></section>` : ''}
   <section aria-labelledby="i-own"><h2 id="i-own">${t('mine')}</h2><div>${own.length ? `<ul class="files">${shown.map(trade).join('')}</ul>${own.length > shown.length ? `<p><button class="text" data-g="all">${t('mine.all', { n: own.length })}</button></p>` : ''}` : `<p class="prose">${t('mine.none')}</p>`}<p class="buttons"><button data-g="newTrade" data-f="newTrade">${t('trade.new')}</button></p></div></section>
-  <section aria-labelledby="i-files"><h2 id="i-files">${t('files')}</h2><div>${file.length ? `<ul class="files">${file.map((f) => { const age = f.read ? relativeAge(f.read) : ''; return `<li><b>${e(accounts(f))}</b><span>${f.from && f.to ? t('fromTo', { from: short(f.from), to: short(f.to) }) : ''}</span><span class="muted">${[t('trades', { n: f.lines.filter((l) => l.kind === 'buy' || l.kind === 'sell').length }), age ? t('files.fetched', { when: age }) : ''].filter(Boolean).join(' · ')}</span><button class="text" data-g="remove" data-i="${draft.files.indexOf(f)}" aria-label="${e(t('files.remove', { account: accounts(f) }))}">${t('remove')}</button></li>`; }).join('')}</ul>` : ''}${manualAfterCount ? `<p class="prose muted files-manual-note">${t('files.manualAfter', { n: manualAfterCount, date: short(latestFileTo) })}</p>` : ''}<p class="prose muted">${t('files.which')}</p><p class="buttons"><button data-g="choose" data-f="choose">${t('files.add')}</button><button class="text" data-g="template">${t('files.template')}</button></p>
+  <section aria-labelledby="i-files"><h2 id="i-files">${t('files')}</h2><div>${
+    file.length
+      ? `<ul class="files">${file
+          .map((f) => {
+            const age = f.read ? relativeAge(f.read) : '';
+            return `<li><b>${e(accounts(f))}</b><span>${f.from && f.to ? t('fromTo', { from: short(f.from), to: short(f.to) }) : ''}</span><span class="muted">${[t('trades', { n: f.lines.filter((l) => l.kind === 'buy' || l.kind === 'sell').length }), age ? t('files.fetched', { when: age }) : ''].filter(Boolean).join(' · ')}</span><button class="text" data-g="remove" data-i="${draft.files.indexOf(f)}" aria-label="${e(t('files.remove', { account: accounts(f) }))}">${t('remove')}</button></li>`;
+          })
+          .join('')}</ul>`
+      : ''
+  }${manualAfterCount ? `<p class="prose muted files-manual-note">${t('files.manualAfter', { n: manualAfterCount, date: short(latestFileTo) })}</p>` : ''}<p class="prose muted">${t('files.which')}</p><p class="buttons"><button data-g="choose" data-f="choose">${t('files.add')}</button><button class="text" data-g="template">${t('files.template')}</button></p>
    ${others.size || notes.length ? `<details data-d="rest"${opened.has('rest') ? ' open' : ''}><summary>${t('files.rest')}</summary><ul class="rest">${notes.map((n) => `<li><time>${short(n.date)}</time><span>${e(n.text)}</span></li>`).join('')}${[...others.values()].map((a) => `<li><time>${t('rows', { n: a.quantity })}</time><span>${e(reasonText(a.reason))}.</span></li>`).join('')}</ul></details>` : ''}</div></section>
   ${corrected()}${R.now.length ? `<section aria-labelledby="i-earnings" data-earnings-section>${earningsInnerHtml()}</section>` : ''}
-  ${sold.length ? `<section aria-labelledby="i-sold"><h2 id="i-sold">${t('sold')}</h2><details data-d="sold"${opened.has('sold') ? ' open' : ''}><summary>${t('sold.sum', { n: sold.length, money: mask(moneySigned, sold.reduce((s, x) => s + x.realised, 0)) })}</summary><ul class="sold">${sold.map((x) => `<li><b>${e(x.name)}</b><span>${t('fromTo', { from: short(x.first), to: short(x.last) })}</span><span class="number">${mask(moneySigned, x.realised)}</span></li>`).join('')}</ul></details></section>` : ''}${prefs(R.roughly)}`;
+  ${
+    sold.length
+      ? `<section aria-labelledby="i-sold"><h2 id="i-sold">${t('sold')}</h2><details data-d="sold"${opened.has('sold') ? ' open' : ''}><summary>${t(
+          'sold.sum',
+          {
+            n: sold.length,
+            money: mask(
+              moneySigned,
+              sold.reduce((s, x) => s + x.realised, 0),
+            ),
+          },
+        )}</summary><ul class="sold">${sold.map((x) => `<li><b>${e(x.name)}</b><span>${t('fromTo', { from: short(x.first), to: short(x.last) })}</span><span class="number">${mask(moneySigned, x.realised)}</span></li>`).join('')}</ul></details></section>`
+      : ''
+  }${prefs(R.roughly)}`;
   }
   function refreshGround() {
     if (!['ready', 'empty'].includes(phase)) return;
@@ -1084,7 +1099,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         m = Math.max(...v, 1);
       tops = [foot, ...rowTops.slice(1).map((y) => y - 7), land.offsetHeight - 92];
       his = v.map((x) => Math.pow(x / m, 0.62));
-      const low = ($('.wall-now') || $('.guest'))?.getBoundingClientRect().bottom - r.top || text; /* the last line above the land */
+      const low =
+        ($('.wall-now') || $('.guest'))?.getBoundingClientRect().bottom - r.top ||
+        text; /* the last line above the land */
       lift =
         b < 900
           ? Math.max(40, Math.min(150, foot - text - 56))
@@ -1635,7 +1652,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     if (!calcEl) return;
     const val = typed(inp.value, lang());
     calcEl.textContent =
-      val !== null && val >= 0 ? paidCalcText(val, +f.dataset.qty || 0, f.dataset.cur || getBase(), f.dataset.date || '') : '';
+      val !== null && val >= 0
+        ? paidCalcText(val, +f.dataset.qty || 0, f.dataset.cur || getBase(), f.dataset.date || '')
+        : '';
   });
   root.addEventListener(
     'toggle',

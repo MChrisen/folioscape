@@ -11,7 +11,7 @@ import { pickLanUrls, wantsOpen, browserCommand, alreadyRunning, openBrowser } f
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 /* ---- pickLanUrls ---- */
-test('pickLanUrls filters internal and IPv6 addresses and sorts RFC1918 home LAN ranges first', () => {
+test('pickLanUrls only offers addresses the server answers on, and sorts RFC1918 home LAN ranges first', () => {
   const ifaces = {
     lo0: [
       { address: '127.0.0.1', family: 'IPv4', internal: true },
@@ -37,8 +37,6 @@ test('pickLanUrls filters internal and IPv6 addresses and sorts RFC1918 home LAN
     'http://10.0.0.15:8787',
     'http://172.17.0.1:8787',
     'http://100.88.12.3:8787',
-    'http://198.51.100.7:8787',
-    'http://169.254.10.20:8787',
   ]);
 });
 
@@ -49,12 +47,7 @@ test('pickLanUrls respects 172.16-31 RFC1918 boundaries, custom ports, and empty
     c: [{ address: '172.31.255.1', family: 'IPv4', internal: false }],
     d: [{ address: '172.16.0.1', family: 'IPv4', internal: false }],
   };
-  assert.deepEqual(pickLanUrls(ifaces, 9000), [
-    'http://172.31.255.1:9000',
-    'http://172.16.0.1:9000',
-    'http://172.15.0.1:9000',
-    'http://172.32.0.1:9000',
-  ]);
+  assert.deepEqual(pickLanUrls(ifaces, 9000), ['http://172.31.255.1:9000', 'http://172.16.0.1:9000']);
   assert.deepEqual(pickLanUrls({}, 8787), []);
   assert.deepEqual(pickLanUrls(null, 8787), []);
 });

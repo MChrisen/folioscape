@@ -57,7 +57,7 @@ function drawOrchardTrees(g, list, sl) {
       d = sl(R[0][1]),
       toneVar = ((i / BATCH) * 0.618) % 1;
     // dark grounded canopy shadow
-    g.fillStyle = rgb(0.04 + 0.04 * toneVar, d, 0, 0.92);
+    g.fillStyle = rgb(0.07 + 0.03 * toneVar, d, 0, 0.8);
     g.beginPath();
     for (const [x, z, size, seed, yOff] of R) {
       const p = proj(x, z, yOff || 0),
@@ -69,7 +69,7 @@ function drawOrchardTrees(g, list, sl) {
     }
     g.fill();
     // mid organic olive-green dome
-    g.fillStyle = rgb(0.15 + 0.08 * toneVar, d + 0.03, 0, 0.62);
+    g.fillStyle = rgb(0.14 + 0.03 * toneVar, d + 0.03, 0, 0.5);
     g.beginPath();
     for (const [x, z, size, seed, yOff] of R) {
       const p = proj(x, z, yOff || 0),
@@ -83,7 +83,7 @@ function drawOrchardTrees(g, list, sl) {
     g.fill();
     // sunlit top crown rim
     if (R[0][1] < 8) {
-      g.fillStyle = rgb(0.28 + 0.09 * toneVar, d + 0.04, 0, 0.36);
+      g.fillStyle = rgb(0.22 + 0.03 * toneVar, d + 0.04, 0, 0.26);
       g.beginPath();
       for (const [x, z, size, seed, yOff] of R) {
         const p = proj(x, z, yOff || 0),
@@ -125,7 +125,13 @@ function drawApplePark(c) {
   const innerArc = rk(0.08 * Math.PI, 0.92 * Math.PI, 48, (a) => a);
   fill(
     c,
-    [...innerArc.map((a) => pt(RING_RI, a, RING_H - 0.003)), ...innerArc.slice().reverse().map((a) => pt(RING_RI, a, 0))],
+    [
+      ...innerArc.map((a) => pt(RING_RI, a, RING_H - 0.003)),
+      ...innerArc
+        .slice()
+        .reverse()
+        .map((a) => pt(RING_RI, a, 0)),
+    ],
     rgb(0.07, haze(RING_CZ + RING_RI * 0.75), 0.08),
   );
   // Warm interior studio glow bands along the back inner courtyard facade
@@ -136,7 +142,10 @@ function drawApplePark(c) {
       c,
       [
         ...innerArc.map((a) => pt(RING_RI - 0.006, a, h1)),
-        ...innerArc.slice().reverse().map((a) => pt(RING_RI - 0.006, a, h0)),
+        ...innerArc
+          .slice()
+          .reverse()
+          .map((a) => pt(RING_RI - 0.006, a, h0)),
       ],
       rgb(0.24, haze(RING_CZ + RING_RI * 0.75), 0.62 - fl * 0.08, 0.85),
     );
@@ -191,7 +200,10 @@ function drawApplePark(c) {
     c,
     [
       ...frontAng.map((a) => pt(RING_RO * 1.045, a, 0)),
-      ...frontAng.slice().reverse().map((a) => pt(RING_RO * 0.96, a, 0)),
+      ...frontAng
+        .slice()
+        .reverse()
+        .map((a) => pt(RING_RO * 0.96, a, 0)),
     ],
     rgb(0.03, hFront, 0, 0.72),
   );
@@ -201,7 +213,10 @@ function drawApplePark(c) {
     c,
     [
       ...frontAng.map((a) => pt(RING_RO * 0.972, a, RING_H - 0.002)),
-      ...frontAng.slice().reverse().map((a) => pt(RING_RO * 0.972, a, 0)),
+      ...frontAng
+        .slice()
+        .reverse()
+        .map((a) => pt(RING_RO * 0.972, a, 0)),
     ],
     rgb(0.06, hFront, 0.04),
   );
@@ -227,15 +242,16 @@ function drawApplePark(c) {
       const isAtrium = mid > Math.PI * 1.56 && mid < Math.PI * 1.72;
       const seed = Math.sin(bi * 19.7 + fl * 41.3) * 43758.5;
       const frac = seed - Math.floor(seed);
-      const glowStrength = isAtrium
-        ? 0.96
-        : clamp((0.46 + 0.44 * frac) * (0.55 + 0.45 * facing), 0.12, 0.92);
+      const glowStrength = isAtrium ? 0.96 : clamp((0.46 + 0.44 * frac) * (0.55 + 0.45 * facing), 0.12, 0.92);
       const bayArc = rk(a0, a1, 4, (a) => a);
       fill(
         c,
         [
           ...bayArc.map((a) => pt(RING_RO * 0.975, a, h1)),
-          ...bayArc.slice().reverse().map((a) => pt(RING_RO * 0.975, a, h0)),
+          ...bayArc
+            .slice()
+            .reverse()
+            .map((a) => pt(RING_RO * 0.975, a, h0)),
         ],
         rgb(0.18 + 0.1 * facing, hFront, glowStrength, 0.92),
       );
@@ -248,7 +264,10 @@ function drawApplePark(c) {
     c,
     [
       ...atriumArc.map((a) => pt(RING_RO * 0.978, a, 0.056)),
-      ...atriumArc.slice().reverse().map((a) => pt(RING_RO * 0.978, a, 0.004)),
+      ...atriumArc
+        .slice()
+        .reverse()
+        .map((a) => pt(RING_RO * 0.978, a, 0.004)),
     ],
     rgb(0.24, hFront, 0.94, 0.72),
   );
@@ -256,12 +275,20 @@ function drawApplePark(c) {
   // Subtle curved vertical glass mullion lines wrapping cleanly around the cylinder
   for (let i = 1; i < 44; i++) {
     const a = Math.PI + (i / 44) * Math.PI;
-    stroke(c, [pt(RING_RO * 0.978, a, 0.002), pt(RING_RO * 0.978, a, RING_H - 0.003)], 0.65, rgb(0.05, hFront, 0, 0.55));
+    stroke(
+      c,
+      [pt(RING_RO * 0.978, a, 0.002), pt(RING_RO * 0.978, a, RING_H - 0.003)],
+      0.65,
+      rgb(0.05, hFront, 0, 0.55),
+    );
   }
 
   // Front circular roof deck (brushed light-gray/solar top surface)
   const frontRoofOuter = frontAng.map((a) => pt(RING_RO * 1.008, a, RING_H));
-  const frontRoofInner = frontAng.slice().reverse().map((a) => pt(RING_RI, a, RING_H));
+  const frontRoofInner = frontAng
+    .slice()
+    .reverse()
+    .map((a) => pt(RING_RI, a, RING_H));
   fill(c, [...frontRoofOuter, ...frontRoofInner], rgb(0.5, hFront + 0.02, 0.03));
 
   // Subtle radial solar panel divisions on the front roof arc
@@ -316,7 +343,11 @@ function drawSteveJobsTheater(c) {
 
   /* 1. Gentle grassy Cupertino knoll supporting the pavilion */
   const knollR = 0.68,
-    knollPts = rk(0, Math.PI, 44, (a) => [SJT_X - knollR * Math.cos(a), SJT_Z - 0.18, baseH * Math.pow(Math.sin(a), 1.55)]);
+    knollPts = rk(0, Math.PI, 44, (a) => [
+      SJT_X - knollR * Math.cos(a),
+      SJT_Z - 0.18,
+      baseH * Math.pow(Math.sin(a), 1.55),
+    ]);
   const knollBase = [
     [SJT_X + knollR, SJT_Z - 0.24, 0],
     [SJT_X - knollR, SJT_Z - 0.24, 0],
@@ -349,7 +380,10 @@ function drawSteveJobsTheater(c) {
     c,
     [
       ...backGlass.map((a) => pt(SJT_R_GLASS * 0.84, a, baseH + SJT_H_GLASS * 0.92)),
-      ...backGlass.slice().reverse().map((a) => pt(SJT_R_GLASS * 0.84, a, baseH + 0.002)),
+      ...backGlass
+        .slice()
+        .reverse()
+        .map((a) => pt(SJT_R_GLASS * 0.84, a, baseH + 0.002)),
     ],
     rgb(0.32, hSjt, 0.96),
   );
@@ -367,7 +401,10 @@ function drawSteveJobsTheater(c) {
     c,
     [
       ...frontGlass.map((a) => pt(SJT_R_GLASS, a, baseH + SJT_H_GLASS)),
-      ...frontGlass.slice().reverse().map((a) => pt(SJT_R_GLASS, a, baseH)),
+      ...frontGlass
+        .slice()
+        .reverse()
+        .map((a) => pt(SJT_R_GLASS, a, baseH)),
     ],
     coreG,
   );
@@ -403,7 +440,12 @@ function drawSteveJobsTheater(c) {
     roofH + (SJT_H_CROWN - SJT_H_GLASS) * Math.pow(Math.sin(a), 0.72),
   ]);
   const lensFrontRim = rk(Math.PI, Math.PI * 2, 44, (a) => pt(SJT_R_ROOF, a, roofH));
-  const roofGrad = c.createLinearGradient(0, proj(SJT_X, SJT_Z, baseH + SJT_H_CROWN)[1], 0, proj(SJT_X, SJT_Z - SJT_R_ROOF, roofH)[1]);
+  const roofGrad = c.createLinearGradient(
+    0,
+    proj(SJT_X, SJT_Z, baseH + SJT_H_CROWN)[1],
+    0,
+    proj(SJT_X, SJT_Z - SJT_R_ROOF, roofH)[1],
+  );
   roofGrad.addColorStop(0, rgb(0.78, hSjt + 0.02, 0.06));
   roofGrad.addColorStop(0.6, rgb(0.92, hSjt, 0.1));
   roofGrad.addColorStop(1, rgb(0.98, hSjt, 0.16));
@@ -429,10 +471,7 @@ function drawValley(c) {
   /* Soft Santa Cruz / Cupertino foothills silhouette rising gently edge-to-edge behind the valley plain */
   const hillBack = rk(-24, 24, 160, (x) => {
     const h =
-      0.19 +
-      0.085 * Math.sin(x * 0.65 + 0.8) +
-      0.045 * Math.sin(x * 1.45 - 0.5) +
-      0.022 * Math.cos(x * 2.9 + 1.4);
+      0.19 + 0.085 * Math.sin(x * 0.65 + 0.8) + 0.045 * Math.sin(x * 1.45 - 0.5) + 0.022 * Math.cos(x * 2.9 + 1.4);
     return [x, ZB, Math.max(0.06, h)];
   });
   fill(g, [...hillBack, [24, ZB, 0], [-24, ZB, 0]], rgb(0.24, 0.76));
@@ -503,8 +542,9 @@ function drawValley(c) {
     if (z < 0.55 && z > -0.8 && Math.abs(x - SJT_X) < 0.42) continue;
 
     // Natural California oak clusters with open sunlit glades
-    const glade = Math.sin(x * 2.1 + 0.6) * Math.cos(z * 2.4 - 0.3) + 0.45 * Math.sin(x * 4.4 - z * 3.1);
-    if (z < 4.5 && glade > 0.85) continue;
+    // The groves stand in clumps with open grass between them. Trees everywhere turn into noise from across the room
+    const glade = Math.sin(x * 2.1 + 0.6) * Math.cos(z * 1.4 - 0.3) + 0.45 * Math.sin(x * 4.4 - z * 2.1);
+    if (glade > -0.18 - 0.35 * r()) continue;
 
     const entry = [x, z, 0.015 + 0.017 * r(), r(), 0];
     if (z > RING_CZ - RING_RO * 0.6) backTrees.push(entry);

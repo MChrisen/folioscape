@@ -3,12 +3,12 @@
 #   mkdir -p ~/.config/systemd/user
 #   cp docs/pi/folioscape-kiosk.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload
-#   systemctl --user enable --now folioscape-kiosk.service
+# and start it from ~/.config/labwc/autostart, see docs/raspberry-pi.md:
+#   systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+#   systemctl --user --no-block start folioscape-kiosk.service
 
 [Unit]
 Description=Folioscape Chromium kiosk
-After=graphical-session.target
-PartOf=graphical-session.target
 StartLimitIntervalSec=0
 
 [Service]
@@ -17,6 +17,3 @@ ExecStart=%h/folioscape/docs/pi/folioscape-kiosk-start.sh
 Restart=always
 RestartSec=5
 TimeoutStopSec=10
-
-[Install]
-WantedBy=graphical-session.target

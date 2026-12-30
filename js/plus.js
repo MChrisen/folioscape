@@ -37,10 +37,10 @@ const X = {
 /* the colours of the meadow, two per soil layer, bottom to top: from shadow to light */
 const hx = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const MEADOW = {
-  night: ['#23355c', '#455c8a', '#2c4e74', '#5c84a8', '#4a738e', '#88b2c4', '#8db3c4', '#dbe8ee'],
-  morning: ['#6f5878', '#b0869c', '#a8697e', '#dfa2aa', '#c97e6e', '#ecc0a4', '#e8c498', '#f8edd8'],
-  day: ['#4c6b53', '#8ca06e', '#8f7a4a', '#cfa968', '#b86e56', '#e0a27a', '#dfbd76', '#f7ecd0'],
-  evening: ['#4c345c', '#82587c', '#874356', '#c27478', '#b2543c', '#de8a5c', '#d89b52', '#f4dc9e'],
+  night: ['#3b3fb4', '#6f66e6', '#2f86cc', '#5fc0ee', '#2fb7a6', '#86efd6', '#c8f8e6', '#ffffff'],
+  morning: ['#7a4fb4', '#d487d8', '#d0589c', '#ff9cc4', '#ff8a72', '#ffc4a0', '#ffd6a0', '#fff4dc'],
+  day: ['#4b35c8', '#a078ff', '#d42f92', '#ff7ec0', '#f0481e', '#ff9a48', '#ffc53a', '#fff4b8'],
+  evening: ['#5a2b90', '#a052c4', '#a81f62', '#f0508a', '#d8281e', '#ff7a3a', '#ffa030', '#ffe9a0'],
 };
 const LEAF = {
   night: '#12494a',
@@ -180,19 +180,16 @@ vec3 meadowLand(vec3 L,vec2 uv,float dp,float yc,float e,vec3 lc){
  {float gr=smoothstep(.0,1.3,smoothstep(.36,.94,uUp)*2.7-fj*1.25+clock*.35)*uVegetation;if(gr>.002){vec3 gm=mix(uLeaf,uGlowC*uLeaf*2.6,.35);gm=mix(gm,uLand,.27);float l=dot(L,vec3(.3,.59,.11));L=mix(L,gm*(l/max(dot(gm,vec3(.3,.59,.11)),.02))*mix(1.,.84,gr),gr*.68);}}
  float outside=uMeadow*2.35-fj*1.30+clock*.42-.10;if(uMeadow<.004||outside<=0.)return L;outside=min(outside,1.);
  float high=max(yc-(uH-.236),.02),s=1.-(dp+(t.a-.5)*64./1080.*t.r)/high;vec4 k=P(uv.x,4);
- float weave=(vn(vec2(uv.x*5.+1.7,s*4.+.8))-.5)*.16+(vn(vec2(uv.x*11.+4.2,s*8.5))-.5)*.06;
- float s2=s+weave+(t.b-.5)*.06*t.r;/* organic drifts weave the stock layers into natural fields of flowers */
+ float s2=s+(t.b-.5)*.055*t.r;/* along the boundary the flowers mix with each other */
+ int i=s2>k.z?3:s2>k.y?2:s2>k.x?1:0;float bottom=i==0?0.:k[i-1],ceiling=i==3?1.:k[i],inside=clamp((s-bottom)/max(ceiling-bottom,.02),0.,1.);
  float open=t.r*smoothstep(0.,.10,outside*1.45-t.b*1.05-.04);/* they come out one by one, so the meadow never has an edge */
- float drift=vn(vec2(uv.x*7.+3.,s*9.));/* large areas of lighter and darker flowers */
- float toneF=clamp(t.b*.55+drift*.75-.15+.20*clamp(s,0.,1.),0.,1.),bw=.065;
- vec3 f=mix(mix(uFlowers[0],uFlowers[1],toneF),mix(uFlowers[2],uFlowers[3],toneF),smoothstep(k.x-bw,k.x+bw,s2));
- f=mix(f,mix(uFlowers[4],uFlowers[5],toneF),smoothstep(k.y-bw,k.y+bw,s2));
- f=mix(f,mix(uFlowers[6],uFlowers[7],toneF),smoothstep(k.z-bw,k.z+bw,s2));
+ float drift=vn(vec2(uv.x*7.+3.,s*9.+float(i)*4.));/* large areas of lighter and darker flowers */
+ vec3 f=mix(uFlowers[i*2],uFlowers[i*2+1],clamp(t.b*.55+drift*.75-.15+.25*inside,0.,1.));
  float down=smoothstep(-.12,.80,s);
  float sky=smoothstep(.34,.66,vn(vec2(uv.x*2.3-uT*.018,dp*5.+uT*.004)));/* the shadows of the clouds drift across the field */
  float light=mix(.62,1.10,down)*mix(.74,1.20,near)*mix(.66,1.12,sky);
  vec3 green=mix(uLeaf,uLeaf*f*2.2,.30),leaf=green*(.22+1.75*t.g)+mix(uGlowC,green,.4)*pow(t.g,2.2)*.42*(.35+.65*near);
- vec3 bl=f*(.30+1.12*t.g)+(f*.72+uGlowC*.28)*pow(t.g,2.6)*.72*(.45+.55*near);bl=max(mix(vec3(dot(bl,vec3(.3,.59,.11))),bl,1.08),0.);
+ vec3 bl=f*(.30+1.12*t.g)+(f*.72+uGlowC*.28)*pow(t.g,2.6)*.72*(.45+.55*near);bl=max(mix(vec3(dot(bl,vec3(.3,.59,.11))),bl,1.30),0.);
  vec3 c=mix(leaf,bl,open)*light;
  /* slow wind waves catch the horizon glow across the meadow */
  c+=mix(uGlowC,f,.45)*gust*(.035+.065*near)*smoothstep(-.05,.65,s)*(1.-.5*uPNight);

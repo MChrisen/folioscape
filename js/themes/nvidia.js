@@ -113,7 +113,22 @@ function rot3(p, yaw, pitch, roll) {
   return [x * cr - y1 * sr, x * sr + y1 * cr, z1];
 }
 
-function drawCrystal(c, K, T, { scale = 28, yaw = 0, pitch = 0.28, roll = 0.12, fillAmt = 1, wireAmt = 1, edgeCount = 12, sunDir = -1, minus = 0 } = {}) {
+function drawCrystal(
+  c,
+  K,
+  T,
+  {
+    scale = 28,
+    yaw = 0,
+    pitch = 0.28,
+    roll = 0.12,
+    fillAmt = 1,
+    wireAmt = 1,
+    edgeCount = 12,
+    sunDir = -1,
+    minus = 0,
+  } = {},
+) {
   const verts = OCT_V.map((v) => {
     const r = rot3(v, yaw, pitch, roll);
     const persp = 4.8 / (4.8 - r[2] * 0.45);
@@ -289,7 +304,6 @@ export default {
   ticker: 'NVDA',
   name: 'NVIDIA',
   plate: { w: W, h: H, draw: plate },
-  vegetation: 0,
   colours: (t, d) => step(COLOURS[t], d),
   adapt(u, { a, g, T, dt, d, t, E, ground }) {
     u.nvidiaN = E('nvidiaN', t === 'night' ? 1 : t === 'evening' ? 0.65 : 0, dt)[0];
@@ -564,7 +578,13 @@ export default {
                   const dist = (6 + 24 * diss) * (0.7 + 0.3 * (i % 2));
                   c.fillStyle = css(col, (1 - diss * 0.7) * 0.75);
                   c.beginPath();
-                  c.arc(Math.cos(ang) * dist, Math.sin(ang) * dist + diss * 10, Math.max(0.5, 1.8 * (1 - diss * 0.6)), 0, Math.PI * 2);
+                  c.arc(
+                    Math.cos(ang) * dist,
+                    Math.sin(ang) * dist + diss * 10,
+                    Math.max(0.5, 1.8 * (1 - diss * 0.6)),
+                    0,
+                    Math.PI * 2,
+                  );
                   c.fill();
                 }
               }
@@ -583,6 +603,8 @@ vec4 nvidiaFront(vec4 F,vec2 uv,float a,float g){nvidiaG=vec4(0.);if(a<.004)retu
  if(p.y<1.||p.x<1.||p.x>${W - 1}.)return F;p.y=min(p.y,${H - 1}.);
  vec4 t=nvidiaQ(p,.25);if(t.a<.004)return F;
  vec3 k=t.rgb/t.a;
+ /* on an ordinary or good day the facets lie softened in the haze. Only a fall lets the geometry show */
+ float mt=smoothstep(.30,.40,k.g);if(mt>.01){vec4 u=nvidiaQ(p,4.6);k.r=mix(k.r,mix(k.r,u.r/max(u.a,.01),.86)*.74,mt*(1.-smoothstep(.15,.6,uDown)));}
  float X=(uv.x-uSun.x)*1.778,n=exp(-X*X*2.1),gl=1.-exp(-n*uGlow*1.45);
  vec3 air=mix(uHor,uGlowC,gl*.58);
  float sunSide=clamp((uSun.x-uv.x)*3.6,-1.,1.),facetDir=(k.r-.5)*2.;
@@ -607,26 +629,6 @@ vec4 nvidiaFront(vec4 F,vec2 uv,float a,float g){nvidiaG=vec4(0.);if(a<.004)retu
 `,
     water: `vec3 nvidiaWater(vec3 c,vec2 uv,float a,float g){if(a<.004)return c;float d=uH-uv.y;vec3 refC=mix(nvidiaG.rgb,nvidiaG.rgb*vec3(.84,1.06,.94),.35);return mix(c,refC*(.88-.28*d),nvidiaG.a*.82*smoothstep(.30,.015,d));}
 `,
-    land: `/* Faceted triangular crystal / silicon-wafer relief across foreground stock layers */
-vec3 nvidiaLand(vec3 L,vec2 uv,float dp,float a,float g){if(a<.004||dp>.38)return L;
- float safe=smoothstep(.13,.26,uv.y)*smoothstep(.38,.18,dp);if(safe<.004)return L;
- vec2 q=vec2(uv.x*1.778,uv.y+dp*.12)*26.;
- vec2 sq=vec2(q.x+q.y*.57735,q.y*1.1547),ci=floor(sq),cf=fract(sq);
- float side=step(1.,cf.x+cf.y);vec2 tid=ci*2.+vec2(side,0.);
- float b0=mix(cf.x,1.-cf.x,side),b1=mix(cf.y,1.-cf.y,side),b2=mix(1.-cf.x-cf.y,cf.x+cf.y-1.,side);
- float wire=smoothstep(.072,.012,min(min(b0,b1),b2));
- float fAng=(h(tid)-.5)*2.,fTilt=h(tid+17.3);
- float X=(uv.x-uSun.x)*1.778,n=exp(-X*X*2.0);
- float shade=fAng*clamp(-X*3.5,-1.,1.)*(.35+.65*n)+(fTilt-.5)*.55;
- vec3 o=L*(1.+.16*shade*safe);
- /* Subtle chamfered silicon-wafer stock seams */
- float hj=max(uv.y+dp-(uH-.236),.02),s=1.-dp/hj;vec4 k0=P(uv.x,4),k1=k0.w<.985?P(uv.x,5):vec4(2.);float bevel=0.;
- for(int i=0;i<7;i++){float b=i<4?k0[i]:k1[i-4];if(b>.985)break;float w=smoothstep(.985,.93,b)*smoothstep(.0,.04,b);if(w<=0.)continue;float d=(s-b)*hj*1080.;bevel=max(bevel,w*smoothstep(-1.6,2.8,d)*exp(-max(d,0.)*.14));}
- vec3 glintC=mix(uGlowC,vec3(.66,.96,.82),.45);
- o+=glintC*(wire*(.022+.082*n*smoothstep(.35,.95,fTilt))+bevel*(.04+.10*n))*safe*(1.-.58*uDown);
- if(uDown>.15){float wf=smoothstep(.15,.76,uDown);o+=vec3(.50,.82,.76)*wire*wf*.20*safe;}
- return mix(L,o,a);}
-`,
     air: `uniform vec4 nvidiaPrism,nvidiaHit0,nvidiaHit1;
 float nvidiaSeg(vec2 p,vec2 a,vec2 b,out float t){vec2 pa=p-a,ba=b-a;t=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.);return length(pa-ba*t);}
 /* Ray-tracing light bounces: horizon glow -> floating 3D crystal prism -> 3 specular bounce caustics along the landscape ridge (active on both earnings day and +5% guest) */
@@ -637,23 +639,23 @@ vec3 nvidiaAir(vec3 c,vec2 uv,float yc,float a,float g){float str=max(a,g);if(st
  vec2 b0=vec2(nvidiaHit0.x,uH+nvidiaHit0.y-uDrop)*asp;
  vec2 b1=vec2(nvidiaHit0.z,uH+nvidiaHit0.w-uDrop)*asp;
  vec2 b2=vec2(nvidiaHit1.x,uH+nvidiaHit1.y-uDrop)*asp;
- float power=str*nvidiaPrism.w*mix(.72,1.,smoothstep(0.,.5,max(uGlow,g)));
+ float power=.62*str*nvidiaPrism.w*mix(.72,1.,smoothstep(0.,.5,max(uGlow,g)));/* light in the air, not laser lines */
  vec3 rayC=mix(uGlowC,vec3(.82,1.,.90),.46),emC=mix(uGlowC,vec3(.48,.96,.74),.62),aqC=mix(uGlowC,vec3(.58,.94,.92),.56);
  vec3 add=vec3(0.);float t;
  /* 1. Incident beam from horizon glow up to the prism */
  {float d=nvidiaSeg(p,src,pr,t);float env=smoothstep(.04,.22,t)*smoothstep(1.,.90,t);
   float pulse=.76+.24*exp(-pow((fract(t-uT*.18)-.5)*5.5,2.));
-  add+=rayC*(exp(-d*980.)*.48+exp(-d*190.)*.10)*env*pulse*above*topSafe;}
+  add+=rayC*(exp(-d*620.)*.34+exp(-d*110.)*.12)*env*pulse*above*topSafe;}
  /* 2. Three clean specular bounced rays onto the landscape ridge */
  {float d=nvidiaSeg(p,pr,b0,t);float env=smoothstep(.06,.16,t)*smoothstep(1.,.95,t);
   float pulse=.78+.22*exp(-pow((fract(t-uT*.24)-.5)*5.,2.));
-  add+=rayC*(exp(-d*1040.)*.56+exp(-d*210.)*.11)*env*pulse*above*topSafe;}
+  add+=rayC*(exp(-d*620.)*.40+exp(-d*110.)*.13)*env*pulse*above*topSafe;}
  {float d=nvidiaSeg(p,pr,b1,t);float env=smoothstep(.06,.16,t)*smoothstep(1.,.95,t);
   float pulse=.78+.22*exp(-pow((fract(t-uT*.24+.33)-.5)*5.,2.));
-  add+=emC*(exp(-d*1120.)*.44+exp(-d*220.)*.09)*env*pulse*above*topSafe;}
+  add+=emC*(exp(-d*640.)*.32+exp(-d*120.)*.11)*env*pulse*above*topSafe;}
  {float d=nvidiaSeg(p,pr,b2,t);float env=smoothstep(.06,.16,t)*smoothstep(1.,.95,t);
   float pulse=.78+.22*exp(-pow((fract(t-uT*.24+.67)-.5)*5.,2.));
-  add+=aqC*(exp(-d*1180.)*.34+exp(-d*240.)*.07)*env*pulse*above*topSafe;}
+  add+=aqC*(exp(-d*660.)*.24+exp(-d*130.)*.09)*env*pulse*above*topSafe;}
  /* 3. Calm caustic sparkles where each bounced ray strikes the landscape ridge */
  float rMask=smoothstep(.018,.0,abs(uv.y-yc));
  vec2 h0=vec2(nvidiaHit0.x,yc)*asp,h1=vec2(nvidiaHit0.z,yc)*asp,h2=vec2(nvidiaHit1.x,yc)*asp;

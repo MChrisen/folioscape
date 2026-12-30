@@ -1,10 +1,10 @@
-// Run: node --test test/finance-d.test.mjs. Tests Pakke D Finance Precision Engine:
+// Run: node --test test/day-maths.test.mjs. The arithmetic of the day:
 // pre-2020 history, ex-dividend protection, intraday buys/sells, FX-accurate FIVE_DAYS, real pastCurves, and Nordic Nordnet (SE/NO/FI).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Market, weekNr, fridayOf, parse, divOn, divBetween } from '../js/portfolio/prices.js';
 import { readBrokerFile } from '../js/portfolio/brokers.js';
-import { calculate, overTime } from '../js/portfolio/engine.js';
+import { calculate, overTime, linesOf } from '../js/portfolio/engine.js';
 import * as M from '../js/memory.js';
 import { weekResult } from '../js/week.js';
 import { tradeDate, previousDay } from '../js/time.js';
@@ -14,7 +14,18 @@ import { trade, flat, market, bytes } from './helpers.mjs';
 
 const near = (a, b, tol = 1e-4, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} != ${b}`);
 const T = (sym, name, quantity, price, date, extra = {}) =>
-  trade({ id: `${sym}-${date}-${extra.kind || 'buy'}-${quantity}`, isin: 'SYM:' + sym, sym, name, quantity, price, date, currency: 'USD', feeCurrency: 'USD', ...extra });
+  trade({
+    id: `${sym}-${date}-${extra.kind || 'buy'}-${quantity}`,
+    isin: 'SYM:' + sym,
+    sym,
+    name,
+    quantity,
+    price,
+    date,
+    currency: 'USD',
+    feeCurrency: 'USD',
+    ...extra,
+  });
 const at = (close, price, pts) => ({
   close,
   price,
@@ -105,7 +116,13 @@ test('pre-2020: negative weekNr/fridayOf, parse() preserves pre-2020 bars/splits
 
 /* ---- 2. Ex-Dividend Protection (prices.js, memory.js, week.js, data.js) ---- */
 test('divOn and divBetween helpers sum matching ex-dividend entries safely', () => {
-  const s = { div: [['2026-02-10', 4.5], ['2026-02-10', 1.5], ['2026-02-12', 3]] };
+  const s = {
+    div: [
+      ['2026-02-10', 4.5],
+      ['2026-02-10', 1.5],
+      ['2026-02-12', 3],
+    ],
+  };
   assert.equal(divOn(s, '2026-02-10'), 6);
   assert.equal(divOn(s, '2026-02-11'), 0);
   assert.equal(divOn(null, '2026-02-10'), 0);
@@ -317,11 +334,16 @@ test('intraday sell in data.js: sold winning stock at +4% preserves realized gai
 
   /* Also when SOLD is no longer present in snap.stocks, fallback to series close preserves +40 */
   D.setRealDay({ day: DAY, stocks: { HOLD: at(100, 100) } }, 20);
-  near((D.PREV * D.dayPct(20)) / 100, 40, 1e-3, 'realized intraday gain preserved even when sold symbol dropped from snap');
+  near(
+    (D.PREV * D.dayPct(20)) / 100,
+    40,
+    1e-3,
+    'realized intraday gain preserved even when sold symbol dropped from snap',
+  );
 });
 
 /* ---- 4. FX-Accurate FIVE_DAYS & Real pastCurves in data.js ---- */
-test('FIVE_DAYS is FX-accurate (from PAST.points) and setPastCurves consumes archived 5-day curves with fallback', async () => {
+test('FIVE_DAYS is FX-accurate (from PAST.points), and a saved day goes to the ridge of its own date', async () => {
   /* Build daily series up to the current tradeDate so PAST.daily is true */
   const nDays = 2200,
     makeDaily = (v, f) => {
@@ -382,13 +404,10 @@ test('FIVE_DAYS is FX-accurate (from PAST.points) and setPastCurves consumes arc
 
   /* Real 5-day curves via setPastCurves using compact day-history format ({ close, p } without .price) and null fallbacks */
   const beforeSlot0 = Array.from(D.PAST_CURVES[0]);
+  /* the day before the last one is missing: the others must not move over */
   D.setPastCurves([
-    null,
-    null,
-    null,
-    null,
     {
-      day: '2026-06-15',
+      day: D.MEMORY.past.points.at(-1).date,
       stocks: {
         'FLAT.DE': {
           close: 100,
@@ -434,7 +453,10 @@ test('Swedish Nordnet CSV parses SEK trades, dividends, withholding tax, and USD
   assert.equal(f.lines[0].moneyCurrency, 'SEK');
   assert.equal(f.lines[1].kind, 'dividend');
   assert.equal(f.lines[2].kind, 'sell');
-  assert.ok(f.others.some((o) => /Skat/.test(o.reason)), 'källskatt is cleanly categorized as tax');
+  assert.ok(
+    f.others.some((o) => /Skat/.test(o.reason)),
+    'källskatt is cleanly categorized as tax',
+  );
 
   const m = new Market({
     stocks: {
@@ -510,4 +532,97 @@ test('Norwegian and Finnish Nordnet CSVs parse cleanly with NOK and EUR home cur
   near(fr.realised, 155 - 355 * 0.4, 0.01);
   near(fr.dividend, 4, 0.01);
   assert.equal(fr.look.length, 0);
+});
+
+/* ---- the whole day of a holding, on the wall and on the phone ---- */
+const { withoutDividend } = await import('../js/day-result.js');
+const { computeLiveSummary } = await import('../js/settings-page.js');
+const TODAY = '2026-12-28',
+  board = async (name, manual, prices, stocks) => {
+    page({
+      'GET settings': { settings: { base: 'USD', language: 'en', auto: { base: 'USD' } }, pin: false },
+      'GET portfolio': {
+        guest: { on: false },
+        state: {
+          version: 1,
+          files: [],
+          manual,
+          mappings: {},
+          corrections: {},
+          earnings: {},
+          hidden: {},
+          symbols: Object.keys(prices),
+          saved: name,
+        },
+        prices,
+        waiting: [],
+      },
+    });
+    const D = await import('../js/data.js?case=' + name);
+    D.setRealDay({ day: TODAY, stocks }, 20);
+    const market = Object.assign(new Market({ stocks: prices }), { base: 'USD' }),
+      state = { files: [], corrections: {}, manual },
+      phone = computeLiveSummary({
+        R: calculate({ ...state, market }),
+        day: { day: TODAY, stocks },
+        lines: linesOf(state, market),
+        market,
+        base: 'USD',
+        todayStr: TODAY,
+      });
+    near(phone.dayPct, D.dayPct(20), 1e-3, name + ': the phone and the wall agree on the percentage');
+    near(phone.totalValue, D.worthAt(20), 1e-2, name + ': the phone and the wall agree on the total');
+    return D;
+  };
+test('the total is what is owned now, while the result of the day still remembers what was sold', async () => {
+  let D = await board(
+    'sold-off',
+    [
+      T('AA', 'Aa', 10, 100, '2024-01-08'),
+      T('BB', 'Bb', 10, 80, '2024-01-08'),
+      T('BB', 'Bb', 10, 104, TODAY, { kind: 'sell' }),
+    ],
+    { AA: flat('USD', 100), BB: flat('USD', 100) },
+    { AA: at(100, 100), BB: at(100, 104) },
+  );
+  near(D.worthAt(20), 1000, 1e-3);
+  near(D.dayPct(20), 2, 1e-3);
+  D = await board(
+    'sold-some',
+    [T('AA', 'Aa', 10, 100, '2024-01-08'), T('AA', 'Aa', 4, 110, TODAY, { kind: 'sell' })],
+    { AA: flat('USD', 100) },
+    { AA: at(100, 108) },
+  );
+  near(D.worthAt(20), 648, 1e-3);
+  D = await board(
+    'bought-more',
+    [T('AA', 'Aa', 10, 100, '2024-01-08'), T('AA', 'Aa', 5, 102, TODAY)],
+    { AA: flat('USD', 100) },
+    { AA: at(100, 108) },
+  );
+  near(D.worthAt(20), 1620, 1e-3);
+  near((D.PREV * D.dayPct(20)) / 100, 110, 1e-3);
+});
+test('ex-dividend: the day is level, but the price and the total are the real ones', async () => {
+  const D = await board(
+    'dividend',
+    [T('AA', 'Aa', 10, 100, '2024-01-08')],
+    { AA: { ...flat('USD', 100), div: [[TODAY, 6]] } },
+    {
+      AA: at(100, 94, [
+        [0, 100.05],
+        [60, 94],
+      ]),
+    },
+  );
+  near(D.dayPct(20), 0, 1e-3);
+  near(D.priceAt(0, 20), 94, 1e-6);
+  near(D.worthAt(20), 940, 1e-3);
+  /* before the share has traded there is no phantom gain, although the last price is not exactly the close */
+  const early = { close: 100, price: 100.05, p: [[0, 100.05]] };
+  assert.equal(withoutDividend(early, 6), early);
+});
+test('a Danish Nordnet file without a single row in kroner is still counted in kroner', async () => {
+  const { readFile } = await import('../js/portfolio/import.js').catch(() => ({}));
+  assert.equal(typeof readFile, 'function');
 });

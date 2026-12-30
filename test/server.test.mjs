@@ -270,8 +270,10 @@ test('a new PIN also ends what is already open', async () => {
   assert.equal(await Promise.race([over, new Promise((r) => setTimeout(r, 2000, 'still open'))]), 'over');
   assert.equal((await ask('portfolio', { phone: true, cookie })).status, 401);
 });
-test('health is readable without a PIN, follows the contract, and leaks no portfolio data', async () => {
-  const h = await ask('health', { phone: true });
+test('a locked device only learns that the board is there; the rest of the health answer leaks no portfolio data', async () => {
+  const locked = await ask('health', { phone: true });
+  assert.deepEqual([locked.status, locked.ok, locked.uptime, locked.lanUrl], [200, true, undefined, undefined]);
+  const h = await ask('health');
   assert.equal(h.status, 200);
   assert.equal(h.ok, true);
   assert.equal(typeof h.uptime, 'number');
@@ -362,7 +364,7 @@ test('non-private Host headers are refused', async () => {
     );
   assert.equal(await sendHost('8.8.8.8:' + port), 403);
   assert.equal(await sendHost('evil.example:' + port), 403);
-  assert.equal(await sendHost('board:' + port), 403);
+  assert.equal(await sendHost('raspberrypi:' + port), 200, 'the plain name of the machine works on a home network');
   assert.equal(await sendHost('127.0.0.1:' + port), 200);
   assert.equal(await sendHost('folioscape.local:' + port), 200);
 });

@@ -24,30 +24,13 @@ const u = (s) => Date.parse(s),
     }
     return h;
   };
-test('the largest share of portfolio value decides the market by default, and explicit choice overrides it', () => {
+test('one American stock is enough for New York, so nothing goes quiet while it still trades; otherwise the largest share decides', () => {
   assert.equal(
     marketOf([
       ['TSLA', 1],
       ['NOVO-B.CO', 99],
     ]),
-    'CO',
-    'a small US holding must not force a 99% Danish portfolio onto New York time',
-  );
-  assert.equal(
-    marketOf([
-      ['TSLA', 60],
-      ['NOVO-B.CO', 40],
-    ]),
     null,
-    'majority US value follows New York',
-  );
-  assert.equal(
-    marketOf([
-      ['TSLA', 50],
-      ['NOVO-B.CO', 50],
-    ]),
-    null,
-    'exact tie prefers New York deterministically',
   );
   assert.equal(
     marketOf([
@@ -61,9 +44,9 @@ test('the largest share of portfolio value decides the market by default, and ex
   assert.equal(marketOf([['0700.HK', 1]]), null);
   assert.equal(marketOf([]), null);
 
-  /* Explicit user preference in settings overrides largest-share default */
+  /* Explicit user preference in settings overrides the automatic choice */
   const mostlyDanish = [
-    ['TSLA', 10],
+    ['VOLV-B.ST', 10],
     ['NOVO-B.CO', 90],
   ];
   assert.equal(resolveMarket(null, mostlyDanish), 'CO');
@@ -115,7 +98,17 @@ test('per-stock exchange calendar keeps earnings dates accurate across mixed mar
 
   /* Manual earnings accept {date, when} alongside plain YYYY-MM-DD strings */
   const base = { version: 1, files: [], manual: [], mappings: {}, corrections: {}, hidden: {} };
-  assert.equal(portfolioFault({ ...base, earnings: { A: '2027-01-27', B: { date: '2027-01-27', when: 'before' }, C: { date: '2027-01-27', when: 'after' } } }), null);
+  assert.equal(
+    portfolioFault({
+      ...base,
+      earnings: {
+        A: '2027-01-27',
+        B: { date: '2027-01-27', when: 'before' },
+        C: { date: '2027-01-27', when: 'after' },
+      },
+    }),
+    null,
+  );
   assert.equal(portfolioFault({ ...base, earnings: { A: { date: '2027-01-27', when: 'noon' } } }), 'earnings');
   assert.equal(reportsOn('2027-01-27', { own: { date: '2027-01-27', when: 'before' }, after: false }), true);
   assert.equal(reportsOn('2027-01-27', { own: { date: '2027-01-27', when: 'before' }, after: true }), false);

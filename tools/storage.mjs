@@ -54,7 +54,15 @@ export async function tidy(dir) {
   for (const sub of ['', 'prices', 'logos']) {
     const d = sub ? path.join(dir, sub) : dir;
     for (const f of await fs.readdir(d, { withFileTypes: true }).catch(() => []))
-      if (f.isFile() && /\.(?:tmp|new)$/.test(f.name)) await fs.rm(path.join(d, f.name), { force: true }).catch(() => {});
+      if (f.isFile() && /\.(?:tmp|new)$/.test(f.name)) {
+        const at = path.join(d, f.name),
+          made = await fs.stat(at).then(
+            (s) => s.mtimeMs,
+            () => Infinity,
+          );
+        /* a fresh one may belong to a server that is already running and is about to put it in place */
+        if (Date.now() - made > 6e4) await fs.rm(at, { force: true }).catch(() => {});
+      }
   }
 }
 export const DAY_WRITE_INTERVAL = 5 * 60e3;

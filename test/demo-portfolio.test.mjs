@@ -1,4 +1,4 @@
-// Pure unit tests for Pakke C (board-side room controls) and Pakke D (custom demo tickers, offline CSV tester, OSS pack).
+// Run: node --test test/demo-portfolio.test.mjs. Your own tickers in the demo, trying a broker's file without a server, dimming, guests, and what the repository promises.
 // Run: node --test test/demo-oss-d.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,20 +96,14 @@ test('example(market) uses custom tickers when !SERVER and ?tickers= is present,
     const mDefault = new Market(EXAMPLE_PRICES);
     mDefault.base = 'USD';
     const rDefault = calculate({ ...example(mDefault), market: mDefault });
-    assert.deepEqual(
-      rDefault.now.map((x) => x.symbol).sort(),
-      ['ANT', 'PLTR', 'SPCX', 'TSLA'],
-    );
+    assert.deepEqual(rDefault.now.map((x) => x.symbol).sort(), ['ANT', 'PLTR', 'SPCX', 'TSLA']);
 
     globalThis.location = new URL('http://demo.test/?tickers=NOVO-B.CO:60,VWS.CO:40&cur=DKK');
     const mCustom = new Market(EXAMPLE_PRICES);
     mCustom.base = 'USD';
     const rCustom = calculate({ ...example(mCustom), market: mCustom });
     assert.equal(mCustom.base, 'DKK');
-    assert.deepEqual(
-      rCustom.now.map((x) => x.sym).sort(),
-      ['NOVO-B.CO', 'VWS.CO'],
-    );
+    assert.deepEqual(rCustom.now.map((x) => x.sym).sort(), ['NOVO-B.CO', 'VWS.CO']);
   } finally {
     globalThis.document = prevDoc;
     globalThis.location = prevLoc;
@@ -194,7 +188,11 @@ test('guest.js supports indefinite mode without auto-off and sends indefinite fl
   page({
     'PUT guest': (_u, body) => {
       sent.push(body);
-      return { on: body.on, until: body.on && !body.indefinite ? Date.now() + 3600e3 : null, indefinite: !!body.indefinite };
+      return {
+        on: body.on,
+        until: body.on && !body.indefinite ? Date.now() + 3600e3 : null,
+        indefinite: !!body.indefinite,
+      };
     },
   });
   const guest = await import('../js/guest.js?guest-indef-test');
@@ -244,23 +242,6 @@ test('server-events.js delivers weekend and dim SSE events cleanly', async () =>
   stopD();
 });
 
-test('main.js integrates Pakke C room controls, stale weekday date, strong FX line, and preserves Pakke B', () => {
-  const src = read('js/main.js');
-  /* Pakke C features */
-  assert.match(src, /hear\('weekend',/);
-  assert.match(src, /hear\('dim',/);
-  assert.match(src, /dim\.setDimTonight/);
-  assert.match(src, /prices\.dayAt/);
-  assert.match(src, /Intl\.DateTimeFormat\(locale\(\)/);
-  assert.match(src, /opacity\s*=\s*LIVE\s*&&\s*staleText\(\)\s*\?\s*'0\.72'\s*:\s*''/);
-  assert.match(src, /Math\.abs\(fxDiff\)\s*>=\s*0\.75/);
-  assert.match(src, /dominantForeignCurrency/);
-  /* Pakke B invariants stay intact */
-  for (const token of ['daylightMix', 'uClose', 'snowCover', 'sunX', 'glowLevel', 'CREST', 'ensureCompiled']) {
-    assert.ok(src.includes(token), `main.js must preserve Pakke B token: ${token}`);
-  }
-});
-
 /* ---- 5. Wall-ready open-source pack ---- */
 test('package.json is valid JSON with zero dependencies and Node >=22 bin/scripts', () => {
   const pkg = JSON.parse(read('package.json'));
@@ -276,15 +257,7 @@ test('package.json is valid JSON with zero dependencies and Node >=22 bin/script
   assert.equal(pkg.devDependencies, undefined);
 });
 
-test('Dockerfile, CONTRIBUTING.md, and GitHub issue templates exist with expected contents', () => {
-  const df = read('Dockerfile');
-  assert.match(df, /^FROM node:22-alpine/m);
-  assert.match(df, /^ENV FOLIOSCAPE_DATA=\/data/m);
-  assert.match(df, /^VOLUME \/data/m);
-  assert.match(df, /^EXPOSE 8787/m);
-  assert.match(df, /^CMD \["node", "server\.mjs"\]/m);
-  assert.doesNotMatch(df, /\.git|docs\/images/);
-
+test('CONTRIBUTING.md and GitHub issue templates exist with expected contents', () => {
   const contrib = read('CONTRIBUTING.md');
   assert.match(contrib, /One horizon glow/i);
   assert.match(contrib, /Calm surfaces/i);

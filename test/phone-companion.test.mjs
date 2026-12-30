@@ -42,7 +42,17 @@ const movedInLine = {
 
 let kept = {
   version: 1,
-  files: [{ broker: 'saxo', from: '2024-06-10', to: '2024-06-10', read: new Date().toISOString(), rows: 1, others: [], lines: [movedInLine] }],
+  files: [
+    {
+      broker: 'saxo',
+      from: '2024-06-10',
+      to: '2024-06-10',
+      read: new Date().toISOString(),
+      rows: 1,
+      others: [],
+      lines: [movedInLine],
+    },
+  ],
   manual: [
     trade({ id: 't1', date: '2024-05-01', isin: 'SYM:ZZZ', sym: 'ZZZ', name: 'Zeta', quantity: 10, price: 50 }),
     trade({ id: 't2', date: '2025-01-10', isin: 'SYM:ZZZ', sym: 'ZZZ', name: 'Zeta', quantity: 5, price: 55 }),
@@ -101,9 +111,8 @@ const doc = page({
   },
 });
 
-const { settingsPage, computeLiveSummary, parseEarning, encodeEarning, nextMilestone } = await import(
-  '../js/settings-page.js'
-);
+const { settingsPage, computeLiveSummary, parseEarning, encodeEarning, nextMilestone } =
+  await import('../js/settings-page.js');
 const { guestSwitch, setGuestMode, isGuestIndefinite } = await import('../js/config/guest-switch.js');
 const { heldFor, tradeForm } = await import('../js/config/trade-form.js');
 const { anonymizedFormat } = await import('../js/config/mapping-form.js');
@@ -114,7 +123,7 @@ test('PWA manifest, icon.svg, and config.html meta/link tags are valid', () => {
   const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
   assert.equal(manifest.name, 'Folioscape');
   assert.equal(manifest.short_name, 'Folioscape');
-  assert.equal(manifest.start_url, '/config');
+  assert.equal(manifest.start_url, 'config.html');
   assert.equal(manifest.display, 'standalone');
   assert.equal(manifest.background_color, '#0e1012');
   assert.equal(manifest.theme_color, '#0e1012');

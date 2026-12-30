@@ -1,5 +1,5 @@
 // The sky and the everyday coast. Builds directly on the first draft.
-import { gl, HEAD, QUAD, NOISE, DITHER, prog, quad, target, viewSize } from './gl.js';
+import { gl, HEAD, QUAD, NOISE, DITHER, prog, progSoon, quad, target, viewSize } from './gl.js';
 import { BANK, NB, init as bankInit, drawBanks } from './clouds.js';
 import * as cumulus from './cumulus.js';
 import * as special from './special.js';
@@ -214,9 +214,29 @@ o=vec4(c+${DITHER},uFade);}`
 };
 let S, C, B, tgt, prof;
 /* also called when the demo adds the general slots */
+let coming = null;
+const swap = (sky, coast) => {
+  S?.drop?.();
+  C?.drop?.();
+  S = sky;
+  C = coast;
+};
 export function build() {
-  S = prog(QUAD, SKY());
-  C = prog(QUAD, COAST());
+  coming?.forEach((p) => p.drop());
+  coming = null;
+  swap(prog(QUAD, SKY()), prog(QUAD, COAST()));
+}
+/* a stock comes to visit in the middle of the day: its shaders are compiled behind the scenes, and the old ones draw until they are finished */
+export function buildSoon() {
+  coming?.forEach((p) => p.drop());
+  coming = [progSoon(QUAD, SKY()), progSoon(QUAD, COAST())];
+}
+export function built() {
+  if (!coming) return true;
+  if (!coming.every((p) => p.ready())) return false;
+  swap(...coming.map((p) => p.take()));
+  coming = null;
+  return true;
 }
 export function init() {
   bankInit();
@@ -230,7 +250,7 @@ export function init() {
 export function drawSky(u) {
   if (u.uBase) drawBanks(u);
   if (u.cumulus) u = { ...u, ...cumulus.update(u.cumulus, u.uT, u.atOnce, u.tempo, u.sync) };
-  plate.update((u.uUp || 0) > 0.15, u.sync);
+  plate.update(u.sync);
   gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.f);
   gl.viewport(0, 0, tgt.w, tgt.h);
   S({ uBank: 5, ...theme.PLATES, uProf: 3, ...u, uRes: [tgt.w, tgt.h] });

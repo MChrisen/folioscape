@@ -334,7 +334,11 @@ function roundRectPath(c, x, y, w, h, r) {
 }
 
 /* ---- VisionOS frosted translucent spatial glass panel (y-up) ---- */
-function drawSpatialCard(c, K, { x = 0, y = 0, w = 44, h = 28, tilt = 0, alpha = 1, shimmer = 0, motif = 'ring' } = {}) {
+function drawSpatialCard(
+  c,
+  K,
+  { x = 0, y = 0, w = 44, h = 28, tilt = 0, alpha = 1, shimmer = 0, motif = 'ring' } = {},
+) {
   if (alpha <= 0.01) return;
   const pearl = bl(K.hor, [1, 1, 1], 0.52),
     rimLit = bl(K.glow, [1, 1, 1], 0.62),
@@ -574,44 +578,6 @@ export default {
         key: drop ? undefined : 't|' + Math.round(bloom * 12) + '|' + frost,
         draw: (o) => drawAppleTree(o, { bloom, frost, drop, hideIndex }),
       });
-
-      // On +5% Guest (k.g > 0.004), a crisp pair of VisionOS translucent spatial glass windows floats in open air between the tree and the man
-      if (k.g > 0.004) {
-        const cardX = clamp(treeX - treeSide * 108, 170, 1750);
-        const bob = Math.sin(k.T * 0.85) * 3.0;
-        k.thing('apple-guest-card', {
-          w: 132,
-          h: 80,
-          ox: 66,
-          oy: 40,
-          x: cardX,
-          y: k.groundY(cardX) - 96 + bob,
-          alpha: k.g * free * treeFade,
-          edge: 0.12,
-          draw: ({ c, K }) => {
-            drawSpatialCard(c, K, {
-              x: -14 * treeSide,
-              y: 6 + Math.sin(k.T * 0.9) * 1.5,
-              w: 50,
-              h: 31,
-              tilt: -treeSide * 0.04 + Math.sin(k.T * 0.55) * 0.012,
-              alpha: 0.96,
-              shimmer: k.T * 0.65,
-              motif: 'curve',
-            });
-            drawSpatialCard(c, K, {
-              x: 26 * treeSide,
-              y: -8 + Math.cos(k.T * 0.82) * 1.6,
-              w: 34,
-              h: 22,
-              tilt: treeSide * 0.048,
-              alpha: 0.84,
-              shimmer: k.T * 0.65 + 1.5,
-              motif: 'ring',
-            });
-          },
-        });
-      }
     }
 
     // 2. Earnings Day minimalist pale-oak Cupertino park bench with a sleek open silver MacBook resting on it
@@ -632,45 +598,6 @@ export default {
         draw: (o) => {
           drawOakBench(o);
           drawMacBook(o.c, o.K, -4 * sd, 16.5, 0.94, macGlow);
-        },
-      });
-    }
-
-    // 3. Earnings Day plus-day floating spatial glass frames near the man (when not running appleVision)
-    if (k.a > 0.004 && k.d >= 0.4 && !k.act?.appleVision && free > 0.004) {
-      const vis = smooth(0.4, 1.3, k.d);
-      const gx = clamp(k.x + sd * 68, 150, 1770);
-      const gy = k.groundY(gx) - 82;
-      k.thing('apple-ambient-glass', {
-        w: 118,
-        h: 72,
-        ox: 59,
-        oy: 36,
-        x: gx,
-        y: gy + Math.sin(k.T * 0.72) * 2.6,
-        alpha: k.a * vis * free * 0.88,
-        edge: 0.1,
-        draw: ({ c, K }) => {
-          drawSpatialCard(c, K, {
-            x: -14 * sd,
-            y: 3 + Math.sin(k.T * 0.9) * 1.6,
-            w: 44,
-            h: 27,
-            tilt: -0.04 * sd,
-            alpha: 0.95,
-            shimmer: k.T * 0.55,
-            motif: 'curve',
-          });
-          drawSpatialCard(c, K, {
-            x: 24 * sd,
-            y: -6 + Math.cos(k.T * 0.82) * 1.8,
-            w: 32,
-            h: 21,
-            tilt: 0.05 * sd,
-            alpha: 0.78,
-            shimmer: k.T * 0.55 + 1.4,
-            motif: 'ring',
-          });
         },
       });
     }
@@ -702,9 +629,7 @@ export default {
         const p1 = smooth(7.4, 8.2, t) * (1 - smooth(10.0, 10.8, t));
         const p2 = smooth(13.6, 14.4, t) * (1 - smooth(16.0, 16.8, t));
         const pinch = Math.max(p1, p2);
-        const glide =
-          smooth(7.8, 10.4, t) * 1.0 -
-          smooth(14.0, 16.4, t) * 0.85;
+        const glide = smooth(7.8, 10.4, t) * 1.0 - smooth(14.0, 16.4, t) * 0.85;
 
         // Hat comes off smoothly while the Vision Pro rests on his head
         A.w = { hat: 1 - smooth(0.5, 1.4, t) * (1 - smooth(22.4, 23.4, t)) };
@@ -828,10 +753,7 @@ export default {
         A.pose = {
           ...BENCH_SIT,
           neck: [mix(-4.4, 2.2, leanDown), mix(44.5, 37.0, leanDown)],
-          head: [
-            mix(mix(-2.4, 6.2, leanDown), -0.6, admire),
-            mix(mix(53.5, 44.8, leanDown), 53.8, admire),
-          ],
+          head: [mix(mix(-2.4, 6.2, leanDown), -0.6, admire), mix(mix(53.5, 44.8, leanDown), 53.8, admire)],
           shoulderL: [mix(-5.8, -0.4, leanDown), mix(41.2, 34.8, leanDown)],
           shoulderR: [mix(-2.0, 3.6, leanDown), mix(41.6, 35.2, leanDown)],
           elbowL: [mix(-0.8, 2.4, leanDown), mix(31.4, 27.6, leanDown)],

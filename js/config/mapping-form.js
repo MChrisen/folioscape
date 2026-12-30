@@ -17,7 +17,8 @@ const scrub = (s, max = 60) =>
       .slice(0, max),
   csvCell = (v) => (/[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)),
   fmtNum = (n, dec) => (dec === 'da' ? n.replace('.', ',') : n),
-  fmtDate = (y, m, d, order) => (order === 'dmy' ? `${d}-${m}-${y}` : order === 'mdy' ? `${m}/${d}/${y}` : `${y}-${m}-${d}`);
+  fmtDate = (y, m, d, order) =>
+    order === 'dmy' ? `${d}-${m}-${y}` : order === 'mdy' ? `${m}/${d}/${y}` : `${y}-${m}-${d}`;
 /** Builds a guaranteed zero-PII FORMATS entry + 2-row synthetic CSV sample from column headers and mapping choices only. Never reads guess.rows. */
 export function anonymizedFormat(guess, brokerName = '') {
   const account = scrub(brokerName, NAME_MAX) || 'MyBroker',
@@ -77,7 +78,9 @@ export function anonymizedFormat(guess, brokerName = '') {
       })
       .join(',');
   };
-  const js = JSON.stringify(entry, null, 2).replace(/"([a-zA-Z_$][\w$]*)":/g, '$1:').replace(/"/g, "'");
+  const js = JSON.stringify(entry, null, 2)
+    .replace(/"([a-zA-Z_$][\w$]*)":/g, '$1:')
+    .replace(/"/g, "'");
   const sample = [headers.map(csvCell).join(','), synthRow(false), synthRow(true)].join('\n');
   return `// Folioscape broker format (anonymized — no real trades)\n${js},\n\n// Synthetic sample CSV (invented data):\n// ${sample.replace(/\n/g, '\n// ')}`;
 }

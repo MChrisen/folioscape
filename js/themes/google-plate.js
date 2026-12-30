@@ -374,7 +374,7 @@ function drawWetlandsAndAvenue(g, yAve) {
     const wg = g.createLinearGradient(0, ch.y - ch.h, 0, ch.y + ch.h);
     wg.addColorStop(0, rgb(ch.tone + 0.04, ch.haze, 0, 0.42));
     wg.addColorStop(0.5, rgb(ch.tone - 0.02, ch.haze - 0.02, 0, 0.48));
-    wg.addColorStop(1, rgb(ch.tone - 0.08, ch.haze, 0, 0.30));
+    wg.addColorStop(1, rgb(ch.tone - 0.08, ch.haze, 0, 0.3));
     g.fillStyle = wg;
     g.fill();
   }

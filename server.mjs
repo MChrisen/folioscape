@@ -112,7 +112,10 @@ async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL, { from = null, 
     haveFrom = c?.from || DEFAULT_FROM,
     needsEarlier = !!c?.a && wantFrom < haveFrom && (c.a.from == null || weekNr(wantFrom) < c.a.from),
     needsDiv = needDiv && !s.endsWith('=X') && !s.startsWith('^') && !!c?.a && !Array.isArray(c.a.div),
-    fresh = isFresh(c, Date.now(), ttl) && !needsEarlier && !needsDiv; /* a clock that has been set back must not keep old prices */
+    fresh =
+      isFresh(c, Date.now(), ttl) &&
+      !needsEarlier &&
+      !needsDiv; /* a clock that has been set back must not keep old prices */
   if (fresh) return c;
   if (!running.has(s)) {
     const mine = round,
@@ -121,7 +124,8 @@ async function priceOf(s, patience = Infinity, ttl = ACTIVE_TTL, { from = null, 
           const n = {
             fetched: Date.now(),
             from: wantFrom,
-            a: a ?? c?.a ?? null /* a delisted stock keeps its last known prices */,
+            /* a delisted stock keeps its last known prices. No list of dividends is coming either, so it is not asked for one on every visit */
+            a: a ?? (c?.a ? { ...c.a, div: c.a.div ?? [] } : null),
           };
           if (mine !== round) return n;
           await writeTracked(file(s), n);
@@ -201,6 +205,7 @@ const board = await createBoard({
       hasOvernight = false;
       round++;
       running.clear();
+      await Promise.allSettled([...writing]);
       await sector.forget();
       await earningsCache.forget();
       await dayHistory.forget();
@@ -225,10 +230,7 @@ async function warm() {
     clearTimeout(soon);
     /* a symbol there are no prices for at all is asked for again after one minute, two, four, and then every five. A screen may be waiting for it */
     if (!shuttingDown && p.old.some((x) => !p.stocks[x])) {
-      const waitMs = Math.max(
-        Math.min(3e5, 6e4 * 2 ** tries++),
-        isRateLimited() ? rateLimitRemaining() + 1e3 : 0,
-      );
+      const waitMs = Math.max(Math.min(3e5, 6e4 * 2 ** tries++), isRateLimited() ? rateLimitRemaining() + 1e3 : 0);
       soon = setTimeout(warm, waitMs);
     } else tries = 0;
   }
@@ -290,6 +292,7 @@ let quoteError = 0,
 async function refreshDay() {
   if (shuttingDown) return;
   clearTimeout(dayClock);
+  const mine = round;
   let syms = [];
   try {
     const t = await board.portfolio();
@@ -347,13 +350,19 @@ async function refreshDay() {
         failures = 0;
         if (!TRIAL && day?.day && day.day !== D) await dayHistory.saveDay(day, { force: true });
         const mixed = await withSplit(D, sp, qu, now, earliestDate(t));
+        if (mine !== round)
+          return refreshDay(); /* everything was deleted meanwhile. These prices belong to what is gone */
         if (!TRIAL && qu) {
           const fromQuote = {};
           for (const [s, v] of Object.entries(qu)) if (v.earnings) fromQuote[s] = v.earnings;
           await earningsCache.absorb(fromQuote, now);
         }
-        day = { ...mixed, earnings: { ...earningsCache.all(), ...mixed.earnings } };
+        day = { ...mixed, earnings: earningsNow(mixed) };
         await checkReports(t, D, now, syms);
+        if (mine !== round) {
+          day = null;
+          return refreshDay();
+        }
         send('day', day);
         if (!TRIAL) {
           await daySaver.save(day);
@@ -400,6 +409,7 @@ async function checkReports(t, D, now, syms) {
       }));
   if (who.length) day.out = await reported({ day: D, now: now, who, known: day.out });
 }
+const valued = (stocks) => Object.assign(new Market({ stocks }), { base: board.base() });
 async function ownReports(t, D) {
   const stocks = {};
   for (const s of await symbols(t)) {
@@ -407,13 +417,16 @@ async function ownReports(t, D) {
     if (c?.a) stocks[s] = c.a;
   }
   const out = new Map();
-  for (const x of calculate({ ...t, market: new Market({ stocks }) }).now) {
+  for (const x of calculate({ ...t, market: valued(stocks) }).now) {
     if (!x.sym) continue;
     const e = ownEntry(t.earnings?.[x.isin]);
     if (e.date === D) out.set(x.sym, e.when);
   }
   return out;
 }
+/* the calendar is asked every day, while the day itself carries old dates along: when they disagree, the calendar is the newest */
+const earningsNow = (d) =>
+  TRIAL ? { ...earningsCache.all(), ...d?.earnings } : { ...d?.earnings, ...earningsCache.all() };
 let raw = null;
 const sector = await sectors(DATA);
 /* the exchange the day follows is decided by the user's market setting or by the largest value share of holdings, by the same rule as on the board */
@@ -435,7 +448,7 @@ async function market(t) {
       const c = await read(file(s));
       if (c?.a) stocks[s] = c.a;
     }
-    const v = calculate({ ...t, market: new Market({ stocks }) })
+    const v = calculate({ ...t, market: valued(stocks) })
       .now.filter((x) => x.sym)
       .map((x) => [x.sym, x.value]);
     if (v.length) l = v;
@@ -569,7 +582,9 @@ const PATIENCE = 3e3;
 async function api(q, r, u) {
   /* the browser says it itself when a page from elsewhere is asking */
   if (q.headers['sec-fetch-site'] === 'cross-site') return json(r, { error: 'refused' }, 403);
-  if (u.pathname === '/api/health' && q.method === 'GET') return json(r, await health());
+  if (u.pathname === '/api/health' && q.method === 'GET')
+    /* a locked device only learns that the board is there */
+    return json(r, board.access.allowed(q) ? await health() : { ok: true });
   if (await board.handle(q, r, u)) return;
   if (u.pathname === '/api/portfolio' && q.method === 'GET') {
     const t = await board.portfolio(),
@@ -586,7 +601,7 @@ async function api(q, r, u) {
   }
   if (u.pathname === '/api/day' && q.method === 'GET') {
     const s = await symbols(await board.portfolio()),
-      mergedEarnings = { ...earningsCache.all(), ...day?.earnings },
+      mergedEarnings = earningsNow(day),
       dayOut = day ? { ...day, earnings: mergedEarnings } : null;
     sector.ask(s);
     return json(r, {
@@ -675,8 +690,7 @@ const server = http.createServer(async (q, r) => {
     r.writeHead(200, { 'Content-Type': t, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     r.end(q.method === 'HEAD' ? undefined : d);
   } catch (e) {
-    if (!r.headersSent)
-      json(r, { error: e.code === 'ENOENT' ? 'missing' : 'failed' }, e.code === 'ENOENT' ? 404 : 500);
+    if (!r.headersSent) json(r, { error: e.code === 'ENOENT' ? 'missing' : 'failed' }, e.code === 'ENOENT' ? 404 : 500);
     else r.end();
   }
 });
@@ -729,3 +743,4 @@ async function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+process.on('SIGHUP', shutdown); /* the window it was started from was closed */

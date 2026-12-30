@@ -49,8 +49,7 @@ const SET = () => ({
   [gl.SAMPLER_2D_ARRAY]: '1i',
   [gl.INT]: '1iv',
 });
-export function prog(v, f) {
-  if (!gl) return () => {};
+const compile = (v, f) => {
   const p = gl.createProgram();
   for (const [t, s] of [
     [gl.VERTEX_SHADER, v],
@@ -59,11 +58,18 @@ export function prog(v, f) {
     const o = gl.createShader(t);
     gl.shaderSource(o, s);
     gl.compileShader(o);
-    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o));
     gl.attachShader(p, o);
+    gl.deleteShader(o); /* it lives as long as the program does */
   }
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  return p;
+};
+/* asks for the result, and that waits until the graphics driver is finished */
+const usable = (p) => {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    for (const o of gl.getAttachedShaders(p) || []) console.error(gl.getShaderInfoLog(o));
+    console.error(gl.getProgramInfoLog(p));
+  }
   const u = {},
     S = SET();
   for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
@@ -75,10 +81,27 @@ export function prog(v, f) {
   }
   gl.useProgram(p);
   u.uN?.(4);
-  const names = Object.keys(u);
-  return (o) => {
-    gl.useProgram(p);
-    for (const k of names) if (o[k] !== undefined) u[k](o[k]);
+  const names = Object.keys(u),
+    use = (o) => {
+      gl.useProgram(p);
+      for (const k of names) if (o[k] !== undefined) u[k](o[k]);
+    };
+  use.drop = () => gl.deleteProgram(p);
+  return use;
+};
+const idle = () => {};
+idle.drop = () => {};
+export const prog = (v, f) => (gl ? usable(compile(v, f)) : idle);
+/** A program that is compiled in the background while the picture goes on. ready(): is it finished? take(): then it can be used, as from prog().
+    A browser that cannot say when it is finished is waited for, as before */
+export function progSoon(v, f) {
+  if (!gl) return { ready: () => true, take: () => idle, drop: idle };
+  const p = compile(v, f),
+    x = gl.getExtension('KHR_parallel_shader_compile');
+  return {
+    ready: () => !x || !!gl.getProgramParameter(p, x.COMPLETION_STATUS_KHR),
+    take: () => usable(p),
+    drop: () => gl.deleteProgram(p),
   };
 }
 export const quad = () => gl?.drawArrays(gl.TRIANGLES, 0, 3);

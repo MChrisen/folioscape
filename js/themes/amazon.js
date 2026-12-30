@@ -47,8 +47,8 @@ const COLOURS = {
     [-1.5, S('#060b11', '#152029', '#2b3740', '#7c8c92', 0.16, '#040708', '#141d23', '#2b363e')],
     [-0.4, S('#081018', '#1b2a34', '#3b484d', '#a2aa9f', 0.24, '#050a0b', '#1b282d', '#3c484c')],
     [0.4, S('#05121c', '#143340', '#48605c', '#ffcf82', 0.74, '#061111', '#213a3d', '#50645e')],
-    [1.2, S('#061520', '#183a47', '#526a62', '#ffd68c', 0.90, '#071413', '#264143', '#5a6e65')],
-    [3.2, S('#081824', '#1d414d', '#5e786c', '#ffe09e', 1.10, '#091715', '#2e4b4c', '#667b70')],
+    [1.2, S('#061520', '#183a47', '#526a62', '#ffd68c', 0.9, '#071413', '#264143', '#5a6e65')],
+    [3.2, S('#081824', '#1d414d', '#5e786c', '#ffe09e', 1.1, '#091715', '#2e4b4c', '#667b70')],
     [5, S('#0a1b28', '#224954', '#6b8878', '#ffebb8', 1.38, '#0b1a17', '#355756', '#768d7d')],
   ],
 };
@@ -111,7 +111,7 @@ function drawParcel(c, K, V, { open = 0, glow = 0, ground = 1, scale = 1 } = {})
   }
 
   const kraftFront = bl(K.far('#c6945d', 0.06), K.glow, 0.12);
-  const kraftSide = K.far('#8f653c', 0.10);
+  const kraftSide = K.far('#8f653c', 0.1);
   const kraftTop = bl(K.far('#dfb380', 0.04), K.glow, 0.26);
   const kraftInner = K.far('#704d2c', 0.12);
   const tapeCol = K.far('#56473a', 0.12);
@@ -242,10 +242,10 @@ function drawDrone(c, K, V, { T = 0, tilt = 0, carrying = 0, night = 0, dir = 1 
   const s = dir < 0 ? -1 : 1;
   const bodyLight = bl(K.far('#e4e9ec', 0.05), K.glow, 0.14);
   const bodyMid = K.far('#a9b3ba', 0.08);
-  const bodyDark = K.far('#3a444c', 0.10);
-  const armCol = K.far('#4c565e', 0.10);
+  const bodyDark = K.far('#3a444c', 0.1);
+  const armCol = K.far('#4c565e', 0.1);
   const shroudOuter = K.far('#cdd5da', 0.07);
-  const shroudInner = K.far('#2e363c', 0.10);
+  const shroudInner = K.far('#2e363c', 0.1);
 
   V.at(0, 0, tilt, () => {
     // 1. Rear pair of hexacopter arms & shrouded rotors (slightly higher & recessed in 3/4 view)
@@ -274,7 +274,7 @@ function drawDrone(c, K, V, { T = 0, tilt = 0, carrying = 0, night = 0, dir = 1 
       c.stroke();
 
       // Subtle blurred spinning rotor disc shimmering softly above shroud
-      const pulse = 0.20 + 0.09 * Math.sin(T * 46 + idx * 1.9);
+      const pulse = 0.2 + 0.09 * Math.sin(T * 46 + idx * 1.9);
       const discW = rw * (0.94 + 0.04 * Math.cos(T * 58 + idx));
       c.fillStyle = css(bl(K.hor, [1, 1, 1], 0.45), pulse);
       c.beginPath();
@@ -288,8 +288,8 @@ function drawDrone(c, K, V, { T = 0, tilt = 0, carrying = 0, night = 0, dir = 1 
     };
 
     // Rear 2 rotors (depth back)
-    drawRotorUnit(-5, 3.2, -17.5, 6.2, 0.80, 0, true);
-    drawRotorUnit(5, 3.2, 17.5, 6.2, 0.80, 1, true);
+    drawRotorUnit(-5, 3.2, -17.5, 6.2, 0.8, 0, true);
+    drawRotorUnit(5, 3.2, 17.5, 6.2, 0.8, 1, true);
 
     // 2. Underside landing skids & parcel bay cradle
     c.strokeStyle = css(bodyDark);
@@ -368,7 +368,7 @@ function drawDrone(c, K, V, { T = 0, tilt = 0, carrying = 0, night = 0, dir = 1 
     ]) {
       if (night > 0.05) {
         const g = c.createRadialGradient(lx, ly, 0.3, lx, ly, 6.5);
-        g.addColorStop(0, `rgba(255,204,112,${(0.70 * night * blink).toFixed(3)})`);
+        g.addColorStop(0, `rgba(255,204,112,${(0.7 * night * blink).toFixed(3)})`);
         g.addColorStop(1, 'rgba(255,180,82,0)');
         c.fillStyle = g;
         c.fillRect(lx - 6.5, ly - 6.5, 13, 13);
@@ -414,7 +414,7 @@ function drawCrate(c, K, V, alpha) {
   c.restore();
 
   const wood = K.far('#7a5b3e', 0.12);
-  const woodLight = bl(K.far('#967350', 0.10), K.glow, 0.14);
+  const woodLight = bl(K.far('#967350', 0.1), K.glow, 0.14);
   const woodDark = K.far('#4d3825', 0.14);
 
   // Crate body
