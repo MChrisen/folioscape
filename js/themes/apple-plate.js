@@ -517,12 +517,6 @@ function drawValley(c) {
     2.2,
     rgb(0.46, 0.12, 0.06, 0.72),
   );
-  stroke(
-    g,
-    rk(0, 1, 26, (u) => [mix(-0.22, 0.18, u), mix(1.42, -1.9, u)]),
-    1.8,
-    rgb(0.4, 0.1, 0.05, 0.52),
-  );
 
   /* Back-plane orchard groves (behind the Ring and Steve Jobs Theater) */
   const backTrees = [],

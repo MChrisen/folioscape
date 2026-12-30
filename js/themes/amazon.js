@@ -810,7 +810,8 @@ function placeRivianVan(k, x, alpha, sk = 0.86) {
     y = (b * h2 - f * h1) / (h2 - h1),
     vk = Math.round(v * 70) / 70,
     light = k.t === 'night' ? 1 : k.t === 'evening' ? 0.72 : k.d < -1.2 ? 0.68 : 0.12,
-    wheel = x / (14.0 * sk);
+    wheel = x / (14.0 * sk),
+    low = 9; /* the road runs just behind the crest: the grass hides the foot of the wheels, and the man is never run over */
 
   k.thing('amazonRivianVan', {
     w: 240,
@@ -818,12 +819,18 @@ function placeRivianVan(k, x, alpha, sk = 0.86) {
     ox: 118,
     oy: 96,
     x,
-    y: y + 1.2,
+    y: y + low,
     scale: sk,
     alpha,
     behind: true,
     edge: 0.36,
-    draw: (o) => V.at(0, 0, vk, () => drawRivianVan(o, { wheel, light })),
+    draw: (o) =>
+      V.at(0, 0, vk, () => {
+        drawRivianVan(o, { wheel, light });
+        o.c.globalCompositeOperation = 'destination-out';
+        o.c.fillRect(-150, -60, 300, 60 + low / sk);
+        o.c.globalCompositeOperation = 'source-over';
+      }),
   });
   if (light > 0.32) {
     k.thing('amazonRivianLight', {
@@ -832,7 +839,7 @@ function placeRivianVan(k, x, alpha, sk = 0.86) {
       ox: 6,
       oy: 48,
       x: x + 86 * sk * Math.cos(vk) - 29 * sk * Math.sin(vk),
-      y: y - 29 * sk * Math.cos(vk) - 86 * sk * Math.sin(vk),
+      y: y + low - 29 * sk * Math.cos(vk) - 86 * sk * Math.sin(vk),
       alpha: alpha * light,
       behind: true,
       edge: 0,
@@ -906,16 +913,16 @@ export default {
       droneAlpha = 1;
       dir = -side;
     } else if (u < 24.5) {
-      // Phase 3: Empty drone ascends smoothly along an upward arc back into the mist
+      // Phase 3: Empty drone climbs back into the mist the way it came, never over the man's head or umbrella
       const p = clamp((u - 15.2) / 9.3);
       const ex = Math.pow(p, 1.65);
       const ey = Math.pow(p, 1.35);
-      dx = mix(dropX, dropX - side * 260, ex);
+      dx = mix(dropX, dropX + side * 260, ex);
       alt = mix(15, 285, ey);
       tilt = side * 0.13 * smooth(0.05, 0.35, p);
       carrying = 0;
       droneAlpha = 1 - smooth(21.2, 24.5, u);
-      dir = -side;
+      dir = side;
     }
 
     // Parcel resting peacefully on the meadow grass after release

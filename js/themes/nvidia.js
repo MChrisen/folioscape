@@ -645,7 +645,7 @@ vec3 nvidiaAir(vec3 c,vec2 uv,float yc,float a,float g){float str=max(a,g);if(st
  /* 1. Incident beam from horizon glow up to the prism */
  {float d=nvidiaSeg(p,src,pr,t);float env=smoothstep(.04,.22,t)*smoothstep(1.,.90,t);
   float pulse=.76+.24*exp(-pow((fract(t-uT*.18)-.5)*5.5,2.));
-  add+=rayC*(exp(-d*620.)*.34+exp(-d*110.)*.12)*env*pulse*above*topSafe;}
+  add+=rayC*(exp(-d*620.)*.15+exp(-d*110.)*.08)*env*pulse*above*topSafe;}
  /* 2. Three clean specular bounced rays onto the landscape ridge */
  {float d=nvidiaSeg(p,pr,b0,t);float env=smoothstep(.06,.16,t)*smoothstep(1.,.95,t);
   float pulse=.78+.22*exp(-pow((fract(t-uT*.24)-.5)*5.,2.));
