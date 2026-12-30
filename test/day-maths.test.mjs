@@ -622,7 +622,3 @@ test('ex-dividend: the day is level, but the price and the total are the real on
   const early = { close: 100, price: 100.05, p: [[0, 100.05]] };
   assert.equal(withoutDividend(early, 6), early);
 });
-test('a Danish Nordnet file without a single row in kroner is still counted in kroner', async () => {
-  const { readFile } = await import('../js/portfolio/import.js').catch(() => ({}));
-  assert.equal(typeof readFile, 'function');
-});

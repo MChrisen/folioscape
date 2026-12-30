@@ -288,6 +288,24 @@ test('split without a known ratio: worked out from one’s own trades, otherwise
   assert.equal(quantity(r), 20);
   assert.ok(!r.look.some((x) => x.kind === 'split'));
 });
+test('a Danish Nordnet file without a single row in kroner is still counted in kroner', async () => {
+  const file = await nordnet([
+    N('2024-03-04', 'KØBT', {
+      name: 'Fjeldtop',
+      isin: PEAK.i,
+      quantity: 10,
+      price: '100',
+      v: 'USD',
+      amount: '-1.001',
+      moneyCurrency: 'USD',
+    }),
+  ]);
+  assert.equal(file.lines.length, 1);
+  assert.equal(file.lines[0].kind, 'buy');
+  assert.equal(file.lines[0].moneyCurrency, undefined, 'the account is Danish, so nothing else is claimed');
+  assert.equal(file.lines[0].money, undefined, 'dollars must not be read as kroner');
+});
+
 test('the same ISIN on Xetra and Nasdaq is one share, and amounts in euro become kroner', async () => {
   const f = await saxo([
       S('2022-01-03', PEAK, 'Købt 2 @ 95.00 EUR', -1440, { v: 'EUR', sym: 'FJ0:xetr', bankRate: 7.5 }),

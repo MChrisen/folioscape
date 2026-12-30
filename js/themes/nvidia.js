@@ -603,8 +603,8 @@ vec4 nvidiaFront(vec4 F,vec2 uv,float a,float g){nvidiaG=vec4(0.);if(a<.004)retu
  if(p.y<1.||p.x<1.||p.x>${W - 1}.)return F;p.y=min(p.y,${H - 1}.);
  vec4 t=nvidiaQ(p,.25);if(t.a<.004)return F;
  vec3 k=t.rgb/t.a;
- /* on an ordinary or good day the facets lie softened in the haze. Only a fall lets the geometry show */
- float mt=smoothstep(.30,.40,k.g);if(mt>.01){vec4 u=nvidiaQ(p,4.6);k.r=mix(k.r,mix(k.r,u.r/max(u.a,.01),.86)*.74,mt*(1.-smoothstep(.15,.6,uDown)));}
+ /* on an ordinary or good day the facets lie softened in the haze. A fall lets a little of the geometry show, still as mountains in rain */
+ float mt=smoothstep(.30,.40,k.g);if(mt>.01){vec4 u=nvidiaQ(p,4.6);k.r=mix(k.r,mix(k.r,u.r/max(u.a,.01),.86)*.74,mt*(1.-.45*smoothstep(.15,.6,uDown)));}
  float X=(uv.x-uSun.x)*1.778,n=exp(-X*X*2.1),gl=1.-exp(-n*uGlow*1.45);
  vec3 air=mix(uHor,uGlowC,gl*.58);
  float sunSide=clamp((uSun.x-uv.x)*3.6,-1.,1.),facetDir=(k.r-.5)*2.;
@@ -624,7 +624,7 @@ vec4 nvidiaFront(vec4 F,vec2 uv,float a,float g){nvidiaG=vec4(0.);if(a<.004)retu
  s+=mix(uGlowC,vec3(.82,.98,.90),.4)*edge*(.04+.16*n)*(1.-.55*k.g)*(1.-uDown);
  if(uDown>.15){float wf=smoothstep(.15,.78,uDown);vec3 wireC=mix(vec3(.46,.72,.70),vec3(.66,.92,.84),smoothstep(.2,.8,k.r));
   s=mix(s,mix(uLand,uFar,.36)*(.55+.55*k.r),wf*isMtn*.36);
-  s+=wireC*edge*wf*(.32+.28*(1.-k.g))*(1.-.35*s);}
+  s+=wireC*edge*wf*(.12+.10*(1.-k.g))*(1.-.35*s);}
  nvidiaG=vec4(s,t.a*a);return nvidiaG;}
 `,
     water: `vec3 nvidiaWater(vec3 c,vec2 uv,float a,float g){if(a<.004)return c;float d=uH-uv.y;vec3 refC=mix(nvidiaG.rgb,nvidiaG.rgb*vec3(.84,1.06,.94),.35);return mix(c,refC*(.88-.28*d),nvidiaG.a*.82*smoothstep(.30,.015,d));}
@@ -632,7 +632,7 @@ vec4 nvidiaFront(vec4 F,vec2 uv,float a,float g){nvidiaG=vec4(0.);if(a<.004)retu
     air: `uniform vec4 nvidiaPrism,nvidiaHit0,nvidiaHit1;
 float nvidiaSeg(vec2 p,vec2 a,vec2 b,out float t){vec2 pa=p-a,ba=b-a;t=clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.);return length(pa-ba*t);}
 /* Ray-tracing light bounces: horizon glow -> floating 3D crystal prism -> 3 specular bounce caustics along the landscape ridge (active on both earnings day and +5% guest) */
-vec3 nvidiaAir(vec3 c,vec2 uv,float yc,float a,float g){float str=max(a,g);if(str<.004)return c;
+vec3 nvidiaAir(vec3 c,vec2 uv,float yc,float a,float g){float str=max(a,g);if(str<.004||uv.y>.76||uv.y<yc-.02)return c;
  float topSafe=smoothstep(.76,.65,uv.y),above=smoothstep(-.003,.003,uv.y-yc);
  vec2 asp=vec2(1.778,1.),p=uv*asp,pr=nvidiaPrism.xy*asp;
  vec2 src=vec2(uSun.x,max(uH+uMan.y+.016,uH+.012))*asp;

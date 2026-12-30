@@ -242,9 +242,8 @@ export function setup(o) {
     tryGlRestart();
   });
   o.canvas?.addEventListener('webglcontextrestored', () => {
-    clearGlTimer();
-    if (!document.body.classList.contains('settings-open')) restart(true);
-    else window.newPortfolio = true;
+    /* the same pause as above. Graphics that come and go must not make the page start over again and again */
+    if (glTimer) tryGlRestart();
   });
   update();
 }
@@ -256,6 +255,8 @@ export const drift = (ms) =>
 
 /* ---- frame timing (?bench) and gentle adaptive #gl render scale (?screen) ---- */
 export const SCALE_STEPS = [1, 0.85, 0.75, 0.7];
+const RETRY = 5 * 6e4,
+  REST = 6 * 36e5;
 /** Rolling frame timing summary in ms from an array of frame deltas */
 export function frameStats(deltas) {
   const valid = deltas.filter((d) => Number.isFinite(d) && d > 0);
@@ -285,6 +286,8 @@ export function createScaler({
   let idx = 0,
     downSince = null,
     upSince = null,
+    lastUp = -Infinity,
+    noUpUntil = -Infinity,
     lastEval = -Infinity,
     stats = frameStats([]);
   const deltas = [];
@@ -316,17 +319,20 @@ export function createScaler({
           upSince = null;
           if (downSince === null) downSince = nowMs;
           else if (nowMs - downSince >= downHold) {
+            /* it did not hold at the finer scale: stay down for hours, so the picture does not go up and down all day */
+            if (nowMs - lastUp < RETRY) noUpUntil = nowMs + REST;
             idx++;
             downSince = null;
             upSince = null;
             deltas.length = 0;
             scaleChanged = true;
           }
-        } else if (stats.p95 < upMs && idx > 0) {
+        } else if (stats.p95 < upMs && idx > 0 && nowMs >= noUpUntil) {
           downSince = null;
           if (upSince === null) upSince = nowMs;
           else if (nowMs - upSince >= upHold) {
             idx--;
+            lastUp = nowMs;
             upSince = null;
             downSince = null;
             deltas.length = 0;

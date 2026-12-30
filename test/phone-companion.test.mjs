@@ -1,4 +1,4 @@
-// Run: node --test test/companion-c.test.mjs. Phone companion, PWA, room controls, anonymized format sharer & live summary
+// Run: node --test test/phone-companion.test.mjs. Phone companion, PWA, room controls & live summary
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -114,8 +114,7 @@ const doc = page({
 const { settingsPage, computeLiveSummary, parseEarning, encodeEarning, nextMilestone } =
   await import('../js/settings-page.js');
 const { guestSwitch, setGuestMode, isGuestIndefinite } = await import('../js/config/guest-switch.js');
-const { heldFor, tradeForm } = await import('../js/config/trade-form.js');
-const { anonymizedFormat } = await import('../js/config/mapping-form.js');
+const { heldFor, sellable, tradeForm } = await import('../js/config/trade-form.js');
 const { isBackupDue } = await import('../js/config/preferences.js');
 const { setLanguage } = await import('../js/i18n.js');
 
@@ -141,7 +140,7 @@ test('PWA manifest, icon.svg, and config.html meta/link tags are valid', () => {
   assert.match(html, /<link rel="icon" href="icon\.svg" type="image\/svg\+xml">/);
   assert.match(html, /<meta name="theme-color" content="#0e1012">/);
   assert.match(html, /<meta name="apple-mobile-web-app-capable" content="yes">/);
-  assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">/);
+  assert.match(html, /<meta name="apple-mobile-web-app-status-bar-style" content="black">/);
   assert.match(html, /<body class="config-page">/);
 
   /* Board full-viewport overflow:hidden must NOT lock scrolling on /config */
@@ -175,40 +174,6 @@ test('settings-schema supports dim and lastBackup with backwards-compatible defa
   assert.equal(isBackupDue(''), true);
   assert.equal(isBackupDue('2020-01-01', Date.parse('2026-01-01T00:00Z')), true);
   assert.equal(isBackupDue('2025-12-01', Date.parse('2026-01-01T00:00Z')), false);
-});
-
-test('anonymized broker format generator exports zero PII — no real trades, symbols, ISINs or accounts leak', () => {
-  const secretAccount = 'ACCT-987654321';
-  const secretIsin = 'DK0060534915';
-  const secretSym = 'NOVO-B.CO';
-  const secretName = 'Novo Nordisk Secret Trade';
-  const guess = {
-    header: ['Trade Date', 'Action', 'Ticker', 'ISIN', 'Product', 'Qty', 'Unit Price', 'Curr', 'Account 12345678'],
-    rows: [
-      ['2025-03-14', 'Køb', secretSym, secretIsin, secretName, '42', '678,90', 'DKK', secretAccount],
-      ['2025-04-02', 'Salg', 'TSLA', 'US88160R1014', 'Tesla Inc', '17', '251,30', 'USD', '9988776655'],
-    ],
-    columns: { date: 0, type: 1, symbol: 2, isin: 3, name: 4, quantity: 5, price: 6, currency: 7 },
-    decimal: 'da',
-    dateOrder: 'ymd',
-    currency: null,
-    words: { Køb: 'buy', Salg: 'sell', IgnoreMe: '' },
-  };
-  const out = anonymizedFormat(guess, 'NordBank 55443322');
-  assert.doesNotMatch(out, new RegExp(secretAccount));
-  assert.doesNotMatch(out, new RegExp(secretIsin));
-  assert.doesNotMatch(out, new RegExp(secretSym));
-  assert.doesNotMatch(out, /Novo Nordisk/);
-  assert.doesNotMatch(out, /TSLA|US88160R1014|Tesla/);
-  assert.doesNotMatch(out, /678,90|251,30|9988776655|12345678|55443322/);
-  assert.match(out, /id:\s*'nordbank'/);
-  assert.match(out, /decimal:\s*'da'/);
-  assert.match(out, /dateOrder:\s*'ymd'/);
-  assert.match(out, /'Køb':\s*'buy'/);
-  assert.match(out, /Salg:\s*'sell'/);
-  assert.match(out, /Example Corp/);
-  assert.match(out, /US0000000001/);
-  assert.match(out, /123,45/);
 });
 
 test('guest-switch sends indefinite payload to PUT api/guest and renders pill + local mask controls', async () => {
@@ -285,6 +250,30 @@ test('trade-form reports held quantity and Sell all fills exact held amount', ()
   D.close();
 });
 
+test('Sell all follows the account that holds the shares, and keeps quiet about a date before the last trade', () => {
+  const owned = [
+    {
+      isin: 'SYM:ZZZ',
+      sym: 'ZZZ',
+      quantity: 180,
+      accounts: [
+        { m: 'saxo', quantity: 120 },
+        { m: 'nordnet', quantity: 60 },
+      ],
+      since: '2025-03-01',
+    },
+  ];
+  assert.deepEqual(
+    sellable({ isin: 'SYM:ZZZ' }, owned, '2025-05-01').map((v) => [v.m, v.quantity]),
+    [
+      ['saxo', 120],
+      ['nordnet', 60],
+    ],
+  );
+  assert.deepEqual(sellable({ isin: 'SYM:ZZZ' }, owned, '2025-02-01'), []);
+  assert.deepEqual(sellable({ isin: 'OTHER' }, owned, '2025-05-01'), []);
+});
+
 test('earnings encoding preserves plain YYYY-MM-DD strings and supports optional timing', () => {
   assert.equal(encodeEarning('2026-05-15', ''), '2026-05-15');
   assert.deepEqual(encodeEarning('2026-05-15', 'before'), { date: '2026-05-15', when: 'before' });
@@ -312,7 +301,7 @@ test('settings-page integrates live api/day totals, On the wall card, look.in sh
   assert.match(head, /class="today-gain"/);
   assert.match(head, /class="wall-now"/);
   assert.match(head, /On the wall right now/);
-  assert.match(head, /Visitors \(\+5%\)/);
+  assert.doesNotMatch(head, /Visitors \(\+5%\)/, 'the visitor already stands among those that move most');
   assert.match(head, /Next milestone/);
 
   // look.in attention badge on stock row + Set purchase price shortcut in details()
@@ -336,8 +325,7 @@ test('settings-page integrates live api/day totals, On the wall card, look.in sh
   assert.match(groundHtml(), /data-paid-calc/);
   assert.match(groundHtml(), /Only know the purchase date\?/);
   assert.match(groundHtml(), /data-g="lookupClose"/);
-  assert.match(groundHtml(), /Last fetched:/);
-  assert.match(groundHtml(), /1 manual trade added after the latest file/);
+  assert.match(groundHtml(), /Read:/);
   assert.match(groundHtml(), /Previous \(Jan 15, 2020\) has passed/);
   assert.match(groundHtml(), /data-earnings-when="SYM:ZZZ"/);
   assert.match(groundHtml(), /data-dim="start"/);

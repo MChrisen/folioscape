@@ -18,6 +18,13 @@ export function heldFor(share, owned = []) {
   const q = Number(hit?.quantity ?? share.quantity ?? 0);
   return Number.isFinite(q) && q > 0 ? q : 0;
 }
+/** What "Sell all" can offer on a date: one entry per account that holds the share, [] when the share was traded later than the date */
+export function sellable(share, owned = [], date = '') {
+  if (!share) return [];
+  const hit = owned.find((o) => (share.isin && o.isin === share.isin) || (share.sym && o.sym && o.sym === share.sym));
+  if (!hit || (date && hit.since > date)) return [];
+  return hit.accounts?.length ? hit.accounts : hit.quantity > 0 ? [{ m: OWN, quantity: hit.quantity }] : [];
+}
 /** opts: {market, accounts: [ids], owned: [{sym, name, isin, quantity}], trade: one to change, preset: {kind, share, date, account}, save(trade), remove(id)} */
 export function tradeForm(root, { market, accounts = [], owned = [], trade = null, preset = {}, save, remove }) {
   const base = getBase(),
@@ -298,11 +305,17 @@ export function tradeForm(root, { market, accounts = [], owned = [], trade = nul
   function updateHeld() {
     const box = D.$('[data-held]');
     if (!box) return;
-    const held = !old && S.kind === 'sell' ? heldFor(S.share, owned) : 0;
+    const held = !old && S.kind === 'sell' ? heldFor(S.share, owned) : 0,
+      all = held > 0 ? sellable(S.share, owned, E.date.value) : [];
     box.hidden = !(held > 0);
     box.innerHTML =
       held > 0
-        ? `<span>${esc(t('trade.held', { count: shares(held) }))}</span> <button type="button" class="text sell-all" data-sell-all>${t('trade.sellAll')}</button>`
+        ? `<span>${esc(t('trade.held', { count: shares(held) }))}</span> ${all
+            .map(
+              (v, i) =>
+                `<button type="button" class="text sell-all" data-sell-all="${i}">${esc(all.length > 1 ? t('trade.sellAllAt', { account: accountName(v.m), count: shares(v.quantity) }) : t('trade.sellAll'))}</button>`,
+            )
+            .join(' ')}`
         : '';
   }
   function refresh() {
@@ -320,10 +333,12 @@ export function tradeForm(root, { market, accounts = [], owned = [], trade = nul
     suggest();
   }
   f.addEventListener('click', (e) => {
-    if (!e.target?.closest?.('[data-sell-all]')) return;
-    const held = !old && S.kind === 'sell' ? heldFor(S.share, owned) : 0;
-    if (!(held > 0)) return;
-    E.quantity.value = plain(held, 10);
+    const button = e.target?.closest?.('[data-sell-all]');
+    if (!button) return;
+    const v = !old && S.kind === 'sell' ? sellable(S.share, owned, E.date.value)[+button.dataset?.sellAll || 0] : null;
+    if (!v) return;
+    E.quantity.value = plain(v.quantity, 10);
+    E.account.value = v.m === OWN ? '' : accountName(v.m); /* the sale belongs where the shares are */
     err('quantity', '');
     hints();
     E.quantity.focus();

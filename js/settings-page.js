@@ -1,5 +1,6 @@
 // The settings: add the brokers' files, see what you own, and save. The same module on config.html and as a layer on top of the board.
 import { Market } from './portfolio/prices.js';
+import { resolveMarket } from './markets.js';
 import { readFile, template, fileCurrency, alreadyIn } from './portfolio/import.js';
 import { alignAccounts } from './portfolio/fingerprint.js';
 import { calculate, overTime, linesOf, difference, contains, pcs } from './portfolio/engine.js';
@@ -97,6 +98,8 @@ export function computeLiveSummary({
     localDiff = 0,
     result = 0,
     anyLive = false;
+  /* on a Saturday the server already has Monday ready, but nothing has moved yet */
+  const moving = hasLive && Object.values(dayStocks).some((s) => s.p?.length > 1 || s.price !== s.close);
   /* the same day as on the wall: with today's trades and dividends, and with what has been sold off since yesterday */
   for (const x of [...R.now, ...R.earlier]) {
     const trades = hasLive ? tradesOf(x, lines, day.day || todayStr) : [];
@@ -181,6 +184,7 @@ export function computeLiveSummary({
         : null;
   return {
     anyLive,
+    moving,
     totalValue,
     prevTotal,
     dayDiff,
@@ -260,8 +264,6 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     lastNumber = 0,
     riseUntil = 0,
     prefError = '',
-    prefSaved = false,
-    prefSavedTimer = 0,
     clashes = [],
     behind = false,
     back = null,
@@ -319,6 +321,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         { ...x.corrections, found: 0 },
         x.earnings,
         x.hidden || {},
+        x.labels || {},
         x.manual,
       ]);
     },
@@ -554,7 +557,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         ? t('file.nothingNew', { n: fresh.length })
         : null;
     show(first && !!R);
-    if (R) announce(message || t('own.status', { n: R.now.length, value: money(R.value) }));
+    if (R) announce(message || t('own.status', { n: R.now.length, value: mask(money, R.value) }));
     else if (errors.length) announce(errors.map((f) => f.name + ': ' + f.text).join(' '));
     if (first && R) root.scrollTo?.({ top: 0 });
     if (beforeThat !== R && !(first && store.SERVER)) freshPrices();
@@ -575,17 +578,14 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     return `${store.SERVER ? '' : `<p class="help">${t('start.demo.text')}</p>`}<ul class="start">${store.SERVER ? own : ''}${layer ? '' : look}</ul><p class="language"><span>${e(t('start.now', { language: t('language.name'), currency: nameInText(getBase()) }))}</span><button class="text" data-g="choice">${t('change')}</button></p>`;
   };
   const mask = (fn, ...a) => (hideLocal ? t('guest.masked') : fn(...a));
-  const totalReturnHtml = () => {
-    if (!live) return '';
+  /* everything the portfolio has earned, also what has been sold */
+  const totalReturn = () => {
     const parts = [];
-    if (live.twrPct !== null || Math.abs(live.realised) >= 1 || live.dividend >= 1) {
-      if (Math.abs(live.realised) >= 1 || live.dividend >= 1)
-        parts.push(t('return.total', { amount: mask(moneySigned, live.totalReturn) }));
-      if (live.twrPct !== null) parts.push(t('return.twr', { pct: percent(live.twrPct) }));
-      if (Math.abs(live.realised) >= 1) parts.push(t('return.realised', { amount: mask(moneySigned, live.realised) }));
-      if (live.dividend >= 1) parts.push(t('return.dividend', { amount: mask(money, live.dividend) }));
-    }
-    return parts.length ? `<p class="total-return muted">${e(parts.join(' · '))}</p>` : '';
+    if (Math.abs(live.realised) >= 1 || live.dividend >= 1) parts.push(mask(moneySigned, live.totalReturn));
+    if (live.twrPct !== null) parts.push(t('return.twr', { pct: percent(live.twrPct) }));
+    if (Math.abs(live.realised) >= 1) parts.push(t('return.realised', { amount: mask(moneySigned, live.realised) }));
+    if (live.dividend >= 1) parts.push(t('return.dividend', { amount: mask(money, live.dividend) }));
+    return parts.join(' · ');
   };
   const wallNowHtml = () => {
     if (!store.SERVER || phase !== 'ready' || !R?.now.length || !live) return '';
@@ -595,9 +595,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         t('wall.movers'),
         live.movers.map((m) => `${m.name} ${mask(moneySigned, m.dayDiff)} (${percent(m.dayPct)})`).join(' · '),
       ]);
-    if (live.anyLive && (Math.abs(live.fxPct) >= 0.15 || Math.abs(live.fxDiff) >= 100))
+    if (live.moving && (Math.abs(live.fxPct) >= 0.15 || Math.abs(live.fxDiff) >= 100))
       rows.push([t('wall.fx'), `${mask(moneySigned, live.fxDiff)} (${percent(live.fxPct)})`]);
-    if (live.visitors.length)
+    if (live.visitors.some((v) => !live.movers.some((m) => m.name === v.name)))
       rows.push([t('wall.visitors'), live.visitors.map((v) => `${v.name} ${percent(v.dayPct)}`).join(' · ')]);
     if (live.earningsToday.length) rows.push([t('wall.earningsToday'), list(live.earningsToday.map((x) => x.name))]);
     if (live.nextEarnings)
@@ -605,6 +605,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         t('wall.nextEarnings'),
         t('wall.nextEarningsItem', { name: live.nextEarnings.name, date: day(live.nextEarnings.date, 'day') }),
       ]);
+    if (totalReturn()) rows.push([t('return.total'), totalReturn()]);
     rows.push([
       t('wall.cairn'),
       live.cairnStones > 0 ? t('wall.stones', { n: live.cairnStones }) : t('wall.stonesNone'),
@@ -625,7 +626,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       : live.earningsToday.length
         ? t('wall.earningsToday')
         : live.nextEarnings
-          ? t('wall.nextEarningsItem', { name: live.nextEarnings.name, date: day(live.nextEarnings.date, 'day') })
+          ? `${t('wall.nextEarnings')}: ${t('wall.nextEarningsItem', { name: live.nextEarnings.name, date: day(live.nextEarnings.date, 'day') })}`
           : '';
     const summaryText = teaser ? `${t('wall.title')} · ${teaser}` : t('wall.title');
     return `<details class="wall-now" data-d="wallNow"${opened.has('wallNow') ? ' open' : ''}><summary data-f="wallNow">${e(summaryText)}</summary>${rows.length ? `<dl class="wall-list">${rows.map(([k, v]) => `<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl>` : `<p class="muted">${t('wall.quiet')}</p>`}</details>`;
@@ -672,10 +673,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         val = live ? live.totalValue : R.value,
         gain = live ? live.totalGain : R.gain,
         pct = live ? live.totalPct : R.pct,
-        todayHtml = live?.anyLive
+        todayHtml = live?.moving
           ? `<p class="today-gain">${arrow(live.dayDiff)}<span>${mask(moneySigned, live.dayDiff)}</span> <span>${percent(live.dayPct)}</span> <small>${t('today.change')}</small></p>`
           : '';
-      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${mask(money, val)}</span>${!hideLocal && K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true">${hideLocal ? t('guest.masked') : ''}</span>${!hideLocal && K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p>${todayHtml}<p class="gain">${arrow(gain)}<span>${mask(moneySigned, gain)}</span> <span>${pct === null ? '' : percent(pct)}</span> <small>${t(Math.round(gain) < 0 ? 'loss.since' : 'gain.since')}</small></p>${totalReturnHtml()}<p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}${pricesError ? `<span class="mobileOnly price-error" role="alert">${t('prices.none')}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch({ hideLocal, showLocalToggle: !layer }) : firstSetup()}${wallNowHtml()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>${qrSlot}` : saved ? board : ''}<p class="price-day">${priceDay}</p>${pricesError ? `<p class="price-error" role="alert">${t('prices.none')}</p>` : ''}</div>`;
+      top.innerHTML = `<div class="left"><h1>${quantity ? t(quantity === 1 ? 'own.one' : 'own.some', { count: word(quantity) }) : t('own.none')}</h1><p class="total"><span class="hidden">${mask(money, val)}</span>${!hideLocal && K.before ? `<span class="unit" aria-hidden="true">${K.before}</span>` : ''}<span data-total aria-hidden="true">${hideLocal ? t('guest.masked') : ''}</span>${!hideLocal && K.after ? `<span class="unit" aria-hidden="true">${K.after}</span>` : ''}</p>${todayHtml}<p class="gain">${arrow(gain)}<span>${mask(moneySigned, gain)}</span> <span>${pct === null ? '' : percent(pct)}</span> <small>${t(Math.round(gain) < 0 ? 'loss.since' : 'gain.since')}</small></p><p class="status">${message ? `<span>${e(message)}</span>` : ''}${thing ? `<button class="text" data-g="look">${thing === 1 ? t('look.one') : t('look.some', { count: large(word(thing)) })}</button>` : ''}${priceDay ? `<span class="mobileOnly">${priceDay}</span>` : ''}${pricesError ? `<span class="mobileOnly price-error" role="alert">${t('prices.none')}</span>` : ''}</p>${hasTrades(saved) ? guestSwitch({ hideLocal, showLocalToggle: !layer }) : firstSetup()}${wallNowHtml()}${F}</div><div class="right">${layer ? `<button class="close" data-g="close">${t('close')}</button>${qrSlot}` : saved ? board : ''}<p class="price-day">${priceDay}</p>${pricesError ? `<p class="price-error" role="alert">${t('prices.none')}</p>` : ''}</div>`;
       if (!hideLocal) {
         const el = $('[data-total]'),
           v = { v: lastNumber || 0 };
@@ -822,11 +823,14 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     preferencesHtml({
       approx,
       problem: prefError,
-      prefSaved,
       health,
       pinNote,
       reloadNote,
       roomNote,
+      newYork: !resolveMarket(
+        settings.get().market,
+        (R?.now || []).map((x) => [x.sym, x.value]),
+      ),
       dimTonight,
       roomBusy,
       backupDue: hasTrades(draft) && isBackupDue(settings.get().lastBackup),
@@ -874,12 +878,6 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     const file = [...draft.files].sort((a, b) =>
         a.broker < b.broker ? 1 : a.broker > b.broker ? -1 : a.to < b.to ? 1 : -1,
       ),
-      latestFileTo = file
-        .map((f) => f.to)
-        .filter(Boolean)
-        .sort()
-        .at(-1),
-      manualAfterCount = latestFileTo ? draft.manual.filter((m) => (m.date || m.added || '') > latestFileTo).length : 0,
       others = new Map();
     for (const f of file)
       for (const a of f.others || []) {
@@ -894,7 +892,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       own = [...draft.manual].sort((a, b) => ((b.date || b.added || '') < (a.date || a.added || '') ? -1 : 1)),
       shown = opened.has('all') ? own : own.slice(0, 8),
       trade = (x) =>
-        `<li><b>${e(x.name)}</b><span>${e(t('mine.' + x.kind, { count: pcs(x.quantity), price: price(x.price, x.currency) }))}</span><span class="muted">${[x.date ? short(x.date) : '', x.account !== OWN ? e(accountName(x.account)) : ''].filter(Boolean).join(' · ')}</span><button class="text" data-g="editTrade" data-i="${e(x.id)}" data-f="h${e(x.id)}" aria-label="${e(t('mine.edit', { name: x.name }))}">${t('edit')}</button></li>`;
+        `<li><b>${e(x.name)}</b><span>${e(t('mine.' + x.kind, { count: pcs(x.quantity), price: mask(price, x.price, x.currency) }))}</span><span class="muted">${[x.date ? short(x.date) : '', x.account !== OWN ? e(accountName(x.account)) : ''].filter(Boolean).join(' · ')}</span><button class="text" data-g="editTrade" data-i="${e(x.id)}" data-f="h${e(x.id)}" aria-label="${e(t('mine.edit', { name: x.name }))}">${t('edit')}</button></li>`;
     ground.innerHTML = `${look ? `<section aria-labelledby="i-look"><h2 id="i-look">${t('look')}</h2><ul class="look">${look}</ul></section>` : ''}
   <section aria-labelledby="i-own"><h2 id="i-own">${t('mine')}</h2><div>${own.length ? `<ul class="files">${shown.map(trade).join('')}</ul>${own.length > shown.length ? `<p><button class="text" data-g="all">${t('mine.all', { n: own.length })}</button></p>` : ''}` : `<p class="prose">${t('mine.none')}</p>`}<p class="buttons"><button data-g="newTrade" data-f="newTrade">${t('trade.new')}</button></p></div></section>
   <section aria-labelledby="i-files"><h2 id="i-files">${t('files')}</h2><div>${
@@ -906,7 +904,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
           })
           .join('')}</ul>`
       : ''
-  }${manualAfterCount ? `<p class="prose muted files-manual-note">${t('files.manualAfter', { n: manualAfterCount, date: short(latestFileTo) })}</p>` : ''}<p class="prose muted">${t('files.which')}</p><p class="buttons"><button data-g="choose" data-f="choose">${t('files.add')}</button><button class="text" data-g="template">${t('files.template')}</button></p>
+  }<p class="prose muted">${t('files.which')}</p><p class="buttons"><button data-g="choose" data-f="choose">${t('files.add')}</button><button class="text" data-g="template">${t('files.template')}</button></p>
    ${others.size || notes.length ? `<details data-d="rest"${opened.has('rest') ? ' open' : ''}><summary>${t('files.rest')}</summary><ul class="rest">${notes.map((n) => `<li><time>${short(n.date)}</time><span>${e(n.text)}</span></li>`).join('')}${[...others.values()].map((a) => `<li><time>${t('rows', { n: a.quantity })}</time><span>${e(reasonText(a.reason))}.</span></li>`).join('')}</ul></details>` : ''}</div></section>
   ${corrected()}${R.now.length ? `<section aria-labelledby="i-earnings" data-earnings-section>${earningsInnerHtml()}</section>` : ''}
   ${
@@ -1054,7 +1052,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
                   ? 'save.earnings'
                   : snapshot({ ...saved, hidden: {} }) === snapshot({ ...draft, hidden: {} })
                     ? 'save.hidden'
-                    : 'save.same',
+                    : snapshot({ ...saved, labels: {} }) === snapshot({ ...draft, labels: {} })
+                      ? 'save.labels'
+                      : 'save.same',
             )
           : changes(D);
     line.innerHTML = `<p${['error', 'others'].includes(saving) ? ' role="alert"' : ''}>${e(large(s))}</p><span><button data-g="${saving === 'close' ? 'discard' : 'undo'}">${t(saving === 'close' ? 'save.discard' : 'undo')}</button><button class="primary" data-g="save"${saving === 'saving' ? ' disabled' : ''}>${t(saving === 'saving' ? 'saving' : saving === 'error' ? 'tryAgain' : 'save')}</button></span>`;
@@ -1304,6 +1304,9 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         name: x.name,
         isin: x.isin,
         quantity: x.quantity || 0,
+        accounts: (x.atBroker || []).filter((v) => v.quantity > 0),
+        /* shares held now are the shares held then, if nothing has happened since */
+        since: linesOf(draft, market).reduce((d, l) => (l.isin === x.isin && l.date > d ? l.date : d), ''),
       })),
     layTrade = (x) => {
       const i = draft.manual.findIndex((m) => m.id === x.id);
@@ -1660,7 +1663,8 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     'toggle',
     (x) => {
       const d = x.target.dataset?.d;
-      if (!d) return;
+      /* a section that is drawn open also says so. That is not a tap */
+      if (!d || x.target.open === opened.has(d)) return;
       x.target.open ? opened.add(d) : opened.delete(d);
       if (d === 'system') {
         systemToggled = true;
@@ -1684,15 +1688,6 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     }
     if (x.target.dataset?.pref || x.target.dataset?.dim) {
       prefError = await choose(x.target);
-      prefSaved = !prefError;
-      clearTimeout(prefSavedTimer);
-      if (prefSaved) {
-        prefSavedTimer = setTimeout(() => {
-          prefSaved = false;
-          refreshGround();
-        }, 2500);
-        prefSavedTimer.unref?.();
-      }
       show();
       announce(prefError || t('saved'));
       return;
@@ -1838,11 +1833,16 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     };
   for (const k in on) goal.addEventListener(k, on[k]);
 
+  let lastDay = '',
+    resting = false;
   async function fetchDay() {
     if (!store.SERVER) return;
     try {
       const o = await fetch('api/day', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
       if (!o || typeof o !== 'object') return;
+      const now = JSON.stringify(o);
+      if (dayData && now === lastDay) return; /* nothing new: leave the page alone */
+      lastDay = now;
       dayData = o;
       yahoo = { ...o.earnings, ...o.day?.earnings };
       if ('dimTonight' in o) {
@@ -1904,15 +1904,27 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     arrange();
   });
   await load();
+  /* the numbers of the day keep up for as long as somebody is looking */
+  const look = () => {
+    if (!document.hidden && !resting && root.isConnected && phase === 'ready') fetchDay();
+  };
+  setInterval(look, 6e4).unref?.();
+  document.addEventListener('visibilitychange', look);
   return {
     close: () => G.close(),
     read: take,
     again() {
+      resting = false;
+      if (store.SERVER && phase === 'ready') {
+        fetchDay();
+        fetchHealth();
+      }
       arrange();
       if (!manClock && M && !calm) manClock = setInterval(manDraw, 110);
       painting.visible(true);
     },
     rest() {
+      resting = true;
       clearInterval(manClock);
       manClock = 0;
       painting.visible(false);

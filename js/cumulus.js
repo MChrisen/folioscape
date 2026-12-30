@@ -93,6 +93,7 @@ function bakeVolume(slices) {
     gl.deleteFramebuffer(bakeFb);
     bakeFb = null;
     bakeProg = null;
+    P ??= prog(QUAD, SKY); /* now, while the board is starting, and not when the first cloud drifts in */
   } else gl.flush();
 }
 const part = (t, u, a, b) => {

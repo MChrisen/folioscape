@@ -1,4 +1,4 @@
-// Pure unit tests for Pakke A Pi 5 hardening: adaptive scale / ?bench math, dynamic plate slots,
+// Pure unit tests for the board on a Raspberry Pi: adaptive scale / ?bench math, dynamic plate slots,
 // memory.js prior-day holdings, layers.js readability, winter antics, odo will-change, world disposal, and SSE/WebGL resilience.
 // Run: node --test test/pi-frontend.test.mjs
 import test from 'node:test';
@@ -107,6 +107,20 @@ test('createScaler steps down only after sustained >38ms p95 for 10s and steps u
   }
   assert.deepEqual(up, [0.7, 0.75, 0.85, 1]);
   assert.equal(sc.scale, 1);
+});
+
+test('a scale that did not hold is left alone for hours, so the picture does not go up and down all day', () => {
+  const sc = createScaler();
+  let t = 0,
+    changes = 0;
+  /* full size is too slow, one step down is fast */
+  while (t < 36e5) {
+    const d = sc.scale === 1 ? 50 : 17;
+    t += d;
+    if (sc.push(d, t, true).scaleChanged) changes++;
+  }
+  assert.equal(sc.scale, 0.85);
+  assert.equal(changes, 3, 'down, one try up again, and down for good');
 });
 
 test('createScaler.reset clears accumulated spike history while keeping current scale', () => {

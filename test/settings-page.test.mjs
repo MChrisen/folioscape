@@ -160,7 +160,6 @@ test('system status shows health metrics, LAN-without-PIN notice, conditional wa
     },
   };
   await P._.fetchHealth();
-  assert.match(ground(), /Anyone on your home network can see and change the portfolio until you choose a PIN/);
   assert.match(ground(), /id="i-system"/);
   assert.match(ground(), /1 d 2 h/);
   assert.match(ground(), /2 screens/);

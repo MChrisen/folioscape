@@ -68,14 +68,14 @@ export const rewritePlate = (src, i) =>
    This shrinks the startup fragment shader by ~80% on Windows ANGLE/FXC and Raspberry Pi 5 VideoCore VII */
 const plates = [],
   compiled = new Set(mine.map((t, i) => (askedIds.has(t.id) ? i : -1)).filter((i) => i >= 0));
-/** wanted: the themes that are about to come on. → true when some of them are new, so the shaders have to be built again. Their plates are drawn now, before anything moves */
+/** wanted: the themes that are about to come on, the one of the day first, then the visitors. → true when some of them are new, so the shaders have to be built again. Their plates are drawn now, before anything moves */
 export function ensureCompiled(wanted) {
   let added = false;
   for (const i of wanted) {
     if (!mine[i] || compiled.has(i)) continue;
     compiled.add(i);
     added = true;
-    bakeAhead(i);
+    if (i === wanted[0] || mine[i].guestPlate) bakeAhead(i);
   }
   return added;
 }
@@ -150,7 +150,7 @@ export function bindPlate(te, ge) {
     if (!t.plate) return 0;
     const a = te[i] || 0,
       g = ge[i] || 0;
-    return a + g > 0.004 ? (a > 0.004 ? 2 + a : g) : 0;
+    return a > 0.004 ? 2 + a : t.guestPlate && g > 0.004 ? g : 0;
   });
   for (const [s, i] of assignPlateSlots(priorities, slotOwner, plateSlots)) {
     const unit = SLOTS[s];

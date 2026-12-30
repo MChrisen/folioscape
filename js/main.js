@@ -2007,7 +2007,11 @@ function frame(t) {
   if (scaler && rawMs > 0) {
     benchFrames++;
     const res = scaler.push(rawMs, t, ADAPTIVE);
-    if (res.scaleChanged) applyRenderScale(RES_CAP ? Math.min(res.scale, RES_CAP) : res.scale);
+    /* a new size empties the canvas, so the landscape is drawn in this very frame */
+    if (res.scaleChanged) {
+      applyRenderScale(RES_CAP ? Math.min(res.scale, RES_CAP) : res.scale);
+      even = 0;
+    }
     if (BENCH && res.evaluated) {
       const s = res.stats;
       window.__folioscapeBench = {

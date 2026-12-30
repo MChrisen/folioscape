@@ -1,4 +1,4 @@
-// Run: node --test test/server-cd.test.mjs. Pure unit tests for Pakke C & D backend features (no HTTP port binding).
+// Run: node --test test/server-room.test.mjs. Pure unit tests for the server's room controls (no HTTP port binding).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';

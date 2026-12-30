@@ -178,9 +178,7 @@ function healthSection({ health, reloadNote, systemOpen, reloading }) {
       ...(health.piTempC != null ? [`${num(health.piTempC, 0)}\u00a0°C`] : []),
     ].join(' · '),
     rows = [
-      [t('health.uptime'), up],
       [t('health.prices'), priceAge(health.yahoo, now)],
-      ...(health.screens != null ? [[t('health.screens'), num(health.screens)]] : []),
       ...(health.memMB != null ? [[t('health.memory'), `${num(health.memMB, 0)}\u00a0MB`]] : []),
       ...(health.diskFreeMB != null ? [[t('health.disk'), diskSize(health.diskFreeMB)]] : []),
       ...(health.piTempC != null ? [[t('health.temp'), `${num(health.piTempC, 1)}\u00a0°C`]] : []),
@@ -192,11 +190,11 @@ function healthSection({ health, reloadNote, systemOpen, reloading }) {
 export function preferencesHtml({
   approx = null,
   problem = '',
-  prefSaved = false,
   health = null,
   pinNote = null,
   reloadNote = null,
   roomNote = null,
+  newYork = true,
   dimTonight = null,
   roomBusy = false,
   backupDue = false,
@@ -206,10 +204,10 @@ export function preferencesHtml({
 } = {}) {
   const opens = localTime(times(nextDay(new Date().toISOString().slice(0, 10))).open).clock,
     lastBackup = settings.get().lastBackup || '';
-  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}${prefSaved && !problem ? `<p class="note muted pref-saved" role="status">${t('saved')}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', t('pref.opens', { time: opens }))}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ dimTonight, roomNote, roomBusy })}</div></section>
+  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', newYork ? t('pref.opens', { time: opens }) : '')}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ dimTonight, roomNote, roomBusy })}</div></section>
  <section aria-labelledby="i-days"><h2 id="i-days">${t('days')}</h2><div><ul class="toggle-list">${['visitors', 'antics', 'christmas'].map(toggle).join('')}</ul><ul class="choices">${row('flag')}</ul></div></section>
  ${phoneQrSection({ health })}
- ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p>${!settings.hasPin() && health?.lanOpenWithoutPin ? `<p class="notice">${t('pin.lanOpen')}</p>` : ''}<p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}
+ ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p><p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}
  ${SERVER ? `<section aria-labelledby="i-copy"><h2 id="i-copy">${t('backup')}</h2><div><p class="prose">${t('backup.where.server')}</p>${backupDue ? `<p class="muted backup-reminder">${lastBackup ? t('backup.old', { date: dateText(lastBackup, 'short') }) : t('backup.never')}</p>` : ''}<p class="buttons"><button data-g="copy">${t('backup.save')}</button><button data-g="fetchCopy">${t('backup.read')}</button><button class="text" data-g="deleteAll">${t('forget')}</button></p></div></section>` : ''}${healthSection({ health, reloadNote, systemOpen, reloading })}`;
 }
 /** Stores one choice. Returns a message when it could not be stored */
