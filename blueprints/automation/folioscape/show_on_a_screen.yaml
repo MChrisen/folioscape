@@ -1,6 +1,6 @@
 blueprint:
   name: "Folioscape: show the board on a TV or a tablet"
-  description: Opens the board on a Chromecast, Google TV, LG TV or a Fully Kiosk tablet when something happens, but never in the middle of a film.
+  description: Opens the board on a Chromecast, Google TV, Android TV, Fire TV, LG TV or Fully Kiosk tablet when something happens, but never in the middle of a film.
   domain: automation
   source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/show_on_a_screen.yaml
   author: MChrisen
@@ -9,7 +9,7 @@ blueprint:
   input:
     when:
       name: When
-      description: For example at 15:30, or when somebody comes home.
+      description: For example when Folioscape Market opens, or when somebody comes home.
       selector:
         trigger:
     player:

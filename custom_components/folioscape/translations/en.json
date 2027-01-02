@@ -47,9 +47,9 @@
       },
       "confirm": {
         "title": "Folioscape is ready",
-        "description": "Every screen, the guest mode and the numbers of the day are added to Home Assistant.",
+        "description": "Every screen, guest mode and the numbers of the day are added to Home Assistant.",
         "data": {
-          "amounts": "Amounts in Home Assistant"
+          "amounts": "Show amounts in Home Assistant"
         },
         "data_description": {
           "amounts": "Adds the total value, the gain and the day in money. Home Assistant keeps a history of them, and everybody who uses Home Assistant can see them. Without it you get percentages only."
@@ -65,7 +65,7 @@
       "already_configured": "This Folioscape is already set up.",
       "already_in_progress": "It is already being set up.",
       "cannot_connect": "There is no answer from Folioscape.",
-      "reauth_successful": "Home Assistant is let in again.",
+      "reauth_successful": "Home Assistant has access again.",
       "reconfigure_successful": "The new address is saved.",
       "another_board": "That is another Folioscape."
     }
@@ -75,7 +75,7 @@
       "init": {
         "title": "Folioscape",
         "data": {
-          "amounts": "Amounts in Home Assistant",
+          "amounts": "Show amounts in Home Assistant",
           "screen_address": "Address for other screens"
         },
         "data_description": {
@@ -162,7 +162,7 @@
         "name": "Give the man an idea"
       },
       "reload": {
-        "name": "Start the boards over"
+        "name": "Reload the boards"
       }
     },
     "binary_sensor": {
@@ -177,13 +177,13 @@
         "name": "Earnings today"
       },
       "visit": {
-        "name": "Visit"
+        "name": "Stock visiting"
       },
       "record": {
         "name": "Record day"
       },
       "screen_connected": {
-        "name": "Board"
+        "name": "Board open"
       }
     },
     "event": {
@@ -248,10 +248,10 @@
         "name": "Stones in the cairn"
       },
       "milestone": {
-        "name": "Left to the milestone in percent"
+        "name": "To the next milestone in percent"
       },
       "market": {
-        "name": "Market hours",
+        "name": "Market phase",
         "state": {
           "overnight": "Night",
           "pre": "Pre-market",
@@ -282,7 +282,7 @@
         "name": "Gain"
       },
       "milestone_left": {
-        "name": "Left to the milestone"
+        "name": "To the next milestone"
       }
     },
     "select": {

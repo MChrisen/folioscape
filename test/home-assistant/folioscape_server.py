@@ -43,7 +43,7 @@ class Board:
         for _ in range(100):
             try:
                 home = self.ask("home")
-                if home["ready"] and home["live"]:
+                if home["ready"] and all(stock["live"] for stock in home["stocks"]):
                     return
             except OSError:
                 pass

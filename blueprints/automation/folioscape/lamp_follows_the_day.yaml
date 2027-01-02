@@ -8,7 +8,8 @@ blueprint:
     min_version: 2026.11.0
   input:
     weather:
-      name: Weather in the landscape
+      name: Weather
+      description: Choose Folioscape Weather in the landscape.
       selector:
         entity:
           filter:
@@ -17,6 +18,7 @@ blueprint:
               device_class: enum
     market:
       name: Market
+      description: Choose Folioscape Market, the one that is open or closed.
       selector:
         entity:
           filter:

@@ -2,7 +2,7 @@
 
 ## Get started
 
-1. Start the app and open it from the sidebar. Import your trades, or add a few by hand. Everything stays on this computer, and it is part of Home Assistant's backups.
+1. Start the app and open it from the sidebar. Import your trades, or add a few by hand. Your trades stay on this computer and are part of Home Assistant's backups.
 2. Open `http://<the address of Home Assistant>:8787/?screen=Wall` on the screen on the wall. Any name will do. It is what the screen is called in Home Assistant.
 3. Install the **Folioscape integration** to control the board from Home Assistant: guest mode, screens that follow a presence sensor, casting, and the numbers of the day. It is found by itself under **Settings > Devices & services** afterwards. The [guide](https://github.com/MChrisen/folioscape/blob/main/docs/home-assistant.md) has the link and ready-made automations.
 

@@ -1,7 +1,7 @@
 blueprint:
   name: "Folioscape: a reminder before earnings"
   description: >-
-    Do something some hours before the day a stock reports. {{ trigger.calendar_event.summary }} is the name of the stock.
+    Do something the day before a stock reports, or the same morning. {{ trigger.calendar_event.summary }} is the name of the stock.
   domain: automation
   source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/earnings_reminder.yaml
   author: MChrisen
@@ -16,8 +16,7 @@ blueprint:
             - domain: calendar
               integration: folioscape
     before:
-      name: How long before midnight
-      description: Four hours is 20:00 the evening before.
+      name: When
       default: "-04:00:00"
       selector:
         select:

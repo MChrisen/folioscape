@@ -33,6 +33,9 @@ Plain ES modules and WebGL2, no framework and no build. Edit a file and reload.
 | `js/portfolio/` | Reads trades and works out holdings, cost and splits |
 | `js/i18n/` | The texts. A new language is two files and an entry in `js/i18n.js` |
 | `test/` | Tests, with a stand-in for Yahoo |
+| `custom_components/folioscape/` | The Home Assistant integration, in Python |
+| `home-assistant/`, `Dockerfile`, `repository.yaml` | The Home Assistant app |
+| `blueprints/` | Ready-made automations |
 
 Contributions are welcome. Please do not put real trades, account numbers or broker exports in issues, tests or pull requests.
 
@@ -75,7 +78,20 @@ Set these as environment variables.
 | `FOLIOSCAPE_DATA` | `~/.folioscape` | Where the portfolio is stored. It must be outside the project folder |
 | `FOLIOSCAPE_NOW` | now | Replay a past trading day from this moment, for example `2026-12-23T14:00Z` |
 | `FOLIOSCAPE_SPEED` | `1` | How fast the replay runs. `60` turns an hour into a minute |
+| `FOLIOSCAPE_ANNOUNCE` | on | `0` stops the server from telling the home network that it is there. Home Assistant finds it that way |
 | `FOLIOSCAPE_OPEN` | off | Set to `1` (or pass `--open`) to open the board in the default browser, reusing an already running server |
+
+## Home Assistant
+
+The integration only talks to the server over HTTP: `GET /api/home` has everything in one answer, and `GET /api/events` says when to ask again. Nothing in it is special to Home Assistant, so other systems can use the same.
+
+`.github/workflows/home-assistant.yml` starts the app and a real Home Assistant in containers, sets the integration up through its dialogue and uses it (`test/home-assistant/live.mjs`). The Python tests need `pytest-homeassistant-custom-component`:
+
+```bash
+python -m pytest test/home-assistant -c test/home-assistant/pytest.ini
+```
+
+**To release,** change the version in `package.json`, `custom_components/folioscape/manifest.json` and `home-assistant/folioscape/config.yaml`, add it to the app's `CHANGELOG.md`, and write `docs/releases/v<version>.md`. When that reaches `main`, `release.yml` builds the app and makes the release.
 
 ## Try any moment
 

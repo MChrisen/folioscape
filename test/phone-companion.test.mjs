@@ -368,7 +368,7 @@ test('settings-page integrates live api/day totals, On the wall card, look.in sh
 
   /* the screens: one switch each, and a name can never be markup */
   await until(() => /data-screen="wall" checked/.test(groundHtml()));
-  assert.match(groundHtml(), /Kitchen &lt;b&gt; is on <span class="muted">not open right now/);
+  assert.match(groundHtml(), /Screen: Kitchen &lt;b&gt; <span class="muted">\(not open right now/);
   assert.doesNotMatch(groundHtml(), /data-screen="kitchen" checked/);
   const flip = new Event('change');
   Object.defineProperty(flip, 'target', { value: { dataset: { screen: 'kitchen' }, checked: true } });

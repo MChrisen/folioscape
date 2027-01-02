@@ -47,12 +47,12 @@
       },
       "confirm": {
         "title": "Folioscape er klar",
-        "description": "Alle skærme, gæstetilstand og dagens tal føjes til Home Assistant.",
+        "description": "Alle skærme, gæstevisning og dagens tal føjes til Home Assistant.",
         "data": {
-          "amounts": "Beløb i Home Assistant"
+          "amounts": "Vis beløb i Home Assistant"
         },
         "data_description": {
-          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Uden får du kun procenter."
+          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Ellers får du kun procenter."
         }
       }
     },
@@ -65,9 +65,9 @@
       "already_configured": "Denne Folioscape er allerede sat op.",
       "already_in_progress": "Den er allerede ved at blive sat op.",
       "cannot_connect": "Der er ikke svar fra Folioscape.",
-      "reauth_successful": "Home Assistant er lukket ind igen.",
+      "reauth_successful": "Home Assistant har adgang igen.",
       "reconfigure_successful": "Den nye adresse er gemt.",
-      "another_board": "Det er en anden Folioscape."
+      "another_board": "Der svarer en anden Folioscape på den adresse."
     }
   },
   "options": {
@@ -75,11 +75,11 @@
       "init": {
         "title": "Folioscape",
         "data": {
-          "amounts": "Beløb i Home Assistant",
+          "amounts": "Vis beløb i Home Assistant",
           "screen_address": "Adresse til andre skærme"
         },
         "data_description": {
-          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Uden får du kun procenter.",
+          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Ellers får du kun procenter.",
           "screen_address": "Kun hvis casting åbner den forkerte adresse. For eksempel http://192.168.1.10:8787."
         }
       }
@@ -105,7 +105,7 @@
       "message": "Tavlen kunne ikke åbnes på skærmen: {error}"
     },
     "cannot_cast": {
-      "message": "{entity} kan ikke få besked på at åbne en webside. Det kan Chromecast, Google TV, Android TV, LG webOS og Fully Kiosk."
+      "message": "{entity} kan ikke åbne en webside. Brug Chromecast, Google TV, Android TV, LG webOS eller Fully Kiosk."
     },
     "cannot_stop": {
       "message": "{entity} er ikke en Chromecast. Brug dens egen styring."
@@ -117,7 +117,7 @@
         "name": "Skærme"
       },
       "guest_mode": {
-        "name": "Gæstetilstand"
+        "name": "Gæstevisning"
       },
       "dim_tonight": {
         "name": "Dæmp i aften"
@@ -162,7 +162,7 @@
         "name": "Giv manden en idé"
       },
       "reload": {
-        "name": "Genstart tavlerne"
+        "name": "Genindlæs tavlerne"
       }
     },
     "binary_sensor": {
@@ -177,13 +177,13 @@
         "name": "Regnskab i dag"
       },
       "visit": {
-        "name": "Besøg"
+        "name": "Aktie på besøg"
       },
       "record": {
         "name": "Rekorddag"
       },
       "screen_connected": {
-        "name": "Tavle"
+        "name": "Tavlen er åben"
       }
     },
     "event": {
@@ -248,15 +248,15 @@
         "name": "Sten i varden"
       },
       "milestone": {
-        "name": "Mangler til milepælen i procent"
+        "name": "Til næste milepæl i procent"
       },
       "market": {
         "name": "Børsens døgn",
         "state": {
           "overnight": "Nat",
-          "pre": "Pre-market",
+          "pre": "Før åbning",
           "open": "Åben",
-          "after": "Eftermarked",
+          "after": "Efter lukning",
           "closed": "Lukket"
         }
       },
@@ -282,7 +282,7 @@
         "name": "Gevinst"
       },
       "milestone_left": {
-        "name": "Mangler til milepælen"
+        "name": "Til næste milepæl"
       }
     },
     "select": {
@@ -357,7 +357,7 @@
   },
   "services": {
     "guest_mode": {
-      "name": "Gæstetilstand",
+      "name": "Gæstevisning",
       "description": "Skjuler alle beløb på alle skærme. Den slutter kl. 03.00, medmindre du vælger andet.",
       "fields": {
         "enabled": {

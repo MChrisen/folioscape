@@ -101,7 +101,7 @@ assert.equal(of('binary_sensor.folioscape_market').state, 'on');
 assert.equal(of('sensor.folioscape_best_today').state, 'CCC');
 assert.equal(of('sensor.folioscape_aaa').state, '6');
 assert.equal(of('sensor.folioscape_next_earnings').state, '2027-02-04');
-assert.equal(of('binary_sensor.folioscape_visit').state, 'on');
+assert.equal(of('binary_sensor.folioscape_stock_visiting').state, 'on');
 assert.ok(
   !mine.some((s) => s.attributes.device_class === 'monetary' || 'value' in s.attributes),
   'no amounts unless they were asked for',
@@ -256,7 +256,10 @@ step(`amounts: ${value.state} ${value.attributes.unit_of_measurement}`);
 
 /* ---- the server goes away and comes back: nothing to press ---- */
 stop.abort();
-await until('the screen is gone', async () => (await state('binary_sensor.folioscape_kitchen_board')).state === 'off');
+await until(
+  'the screen is gone',
+  async () => (await state('binary_sensor.folioscape_kitchen_board_open')).state === 'off',
+);
 const diagnostics = JSON.stringify(await ha('/api/diagnostics/config_entry/' + entry));
 assert.ok(!/AAA|Inc|2100|"host"|"key"/.test(diagnostics), 'the diagnostics tell nothing about the portfolio');
 step('the diagnostics say nothing about what is owned');
