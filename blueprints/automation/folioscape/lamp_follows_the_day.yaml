@@ -1,0 +1,89 @@
+blueprint:
+  name: "Folioscape: a lamp in the light of the day"
+  description: While the market is open a lamp takes the light of the landscape, cool and low on a grey day and golden on a good one. It changes slowly and never blinks.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/lamp_follows_the_day.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    weather:
+      name: Weather in the landscape
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              integration: folioscape
+              device_class: enum
+    market:
+      name: Market
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              integration: folioscape
+    lamp:
+      name: Lamp
+      selector:
+        target:
+          entity:
+            - domain: light
+    off_at_close:
+      name: Switch it off when the market closes
+      default: true
+      selector:
+        boolean:
+mode: restart
+variables:
+  weather: !input weather
+  off_at_close: !input off_at_close
+  light:
+    waterspout: [2000, 15]
+    thunder: [6000, 20]
+    rain: [5500, 30]
+    grey: [4800, 35]
+    mist: [4000, 40]
+    bright: [3300, 50]
+    green: [2900, 60]
+    bloom: [2500, 75]
+triggers:
+  - trigger: state
+    entity_id: !input weather
+    id: weather
+    for:
+      minutes: 2
+  - trigger: state
+    entity_id: !input market
+    to: "on"
+    from: "off"
+    id: weather
+  - trigger: state
+    entity_id: !input market
+    to: "off"
+    from: "on"
+    id: closed
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: weather
+          - condition: state
+            entity_id: !input market
+            state: "on"
+          - "{{ states(weather) in light }}"
+        sequence:
+          - action: light.turn_on
+            target: !input lamp
+            data:
+              color_temp_kelvin: "{{ light[states(weather)][0] }}"
+              brightness_pct: "{{ light[states(weather)][1] }}"
+              transition: 20
+      - conditions:
+          - condition: trigger
+            id: closed
+          - "{{ off_at_close }}"
+        sequence:
+          - action: light.turn_off
+            target: !input lamp
+            data:
+              transition: 20

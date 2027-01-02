@@ -40,6 +40,16 @@ const movedInLine = {
   currency: 'USD',
 };
 
+const screenCalls = [],
+  screensAnswer = {
+    on: true,
+    brightness: 100,
+    connected: 1,
+    screens: [
+      { id: 'wall', name: 'Wall', on: true, brightness: 100, connected: true, helper: false },
+      { id: 'kitchen', name: 'Kitchen <b>', on: false, brightness: 100, connected: false, helper: false },
+    ],
+  };
 let kept = {
   version: 1,
   files: [
@@ -104,6 +114,12 @@ const doc = page({
   'PUT dim-tonight': (u, b) => {
     dimCalls.push(b);
     return { on: !!b.on, until: b.on ? Date.now() + 3600e3 : null };
+  },
+  'GET screens': () => screensAnswer,
+  'PUT screens': (u, b) => {
+    screenCalls.push(b);
+    screensAnswer.screens.find((s) => s.id === b.id).on = b.on;
+    return structuredClone(screensAnswer);
   },
   'POST show-weekend': (u, b) => {
     weekendCalls++;
@@ -349,6 +365,16 @@ test('settings-page integrates live api/day totals, On the wall card, look.in sh
   press('dimTonight');
   await until(() => dimCalls.length === 1 && /Dimmed tonight/.test(groundHtml()));
   assert.deepEqual(dimCalls[0], { on: true });
+
+  /* the screens: one switch each, and a name can never be markup */
+  await until(() => /data-screen="wall" checked/.test(groundHtml()));
+  assert.match(groundHtml(), /Kitchen &lt;b&gt; <span class="muted">not open right now/);
+  assert.doesNotMatch(groundHtml(), /data-screen="kitchen" checked/);
+  const flip = new Event('change');
+  Object.defineProperty(flip, 'target', { value: { dataset: { screen: 'kitchen' }, checked: true } });
+  root.dispatchEvent(flip);
+  await until(() => /data-screen="kitchen" checked/.test(groundHtml()));
+  assert.deepEqual(screenCalls, [{ id: 'kitchen', on: true }]);
 
   press('showWeekend');
   await until(() => weekendCalls === 1 && /showing the weekend view for 5 min/i.test(groundHtml()));

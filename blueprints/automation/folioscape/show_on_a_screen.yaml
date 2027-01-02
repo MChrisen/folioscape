@@ -1,0 +1,45 @@
+blueprint:
+  name: "Folioscape: show the board on a TV or a tablet"
+  description: Opens the board on a Chromecast, Google TV, LG TV or a Fully Kiosk tablet when something happens, but never in the middle of a film.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/show_on_a_screen.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    when:
+      name: When
+      description: For example at 15:30, or when somebody comes home.
+      selector:
+        trigger:
+    player:
+      name: Screen
+      selector:
+        entity:
+          filter:
+            - domain: media_player
+              integration: cast
+            - domain: media_player
+              integration: fully_kiosk
+            - domain: media_player
+              integration: webostv
+            - domain: media_player
+              integration: androidtv_remote
+            - domain: media_player
+              integration: androidtv
+    guest:
+      name: Only percentages on this screen
+      default: false
+      selector:
+        boolean:
+mode: single
+variables:
+  player: !input player
+triggers: !input when
+conditions:
+  - "{{ states(player) not in ['playing', 'paused', 'buffering', 'unavailable'] }}"
+actions:
+  - action: folioscape.cast
+    data:
+      entity_id: !input player
+      guest: !input guest

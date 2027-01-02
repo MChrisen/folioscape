@@ -68,7 +68,7 @@ jobs:
       - name: Start Home Assistant
         run: |
           mkdir -p "$RUNNER_TEMP/ha"
-          cp -r custom_components "$RUNNER_TEMP/ha/"
+          cp -r custom_components blueprints "$RUNNER_TEMP/ha/"
           docker run --detach --name ha --network host --volume "$RUNNER_TEMP/ha:/config" \
             ghcr.io/home-assistant/home-assistant:${{ matrix.version }}
       - run: node test/home-assistant/live.mjs
