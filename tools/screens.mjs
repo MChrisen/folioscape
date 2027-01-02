@@ -30,6 +30,7 @@ export async function createScreens({ file, now = Date.now, tell = () => {}, cha
     common = { on: saved?.on !== false, brightness: brightness(saved?.brightness) ?? 100 },
     named = new Map(),
     open = new Map(); /* connection → {id, helper, can} */
+  let saving = Promise.resolve();
   for (const x of Array.isArray(saved?.screens) ? saved.screens.slice(0, MOST) : []) {
     const id = screenId(x?.id);
     if (id)
@@ -52,10 +53,11 @@ export async function createScreens({ file, now = Date.now, tell = () => {}, cha
       const s = named.get(id) || common;
       return { id: named.has(id) ? id : '', on: s.on, brightness: s.brightness, by: helperOf(id) };
     },
+    /* one at a time, so the newest state is the one that stays */
     save = () =>
-      writeJson(file, { ...common, screens: [...named].map(([id, s]) => ({ id, ...s })) }).catch((e) =>
-        console.error('The state of the screens could not be saved (' + e.message + ').'),
-      ),
+      (saving = saving
+        .then(() => writeJson(file, { ...common, screens: [...named].map(([id, s]) => ({ id, ...s })) }))
+        .catch((e) => console.error('The state of the screens could not be saved (' + e.message + ').'))),
     tellAll = (id) => {
       for (const [l, c] of open) if (id === undefined || c.id === id) tell(l, of(c.id));
     };

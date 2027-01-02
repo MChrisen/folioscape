@@ -932,7 +932,10 @@ body.config-page {
 }
 .settings .room-controls .pill {
   min-height: 48px;
+  padding: 0 22px;
+  border: 0;
   border-radius: 24px;
+  font-size: 17px;
 }
 .settings .backup-reminder {
   margin-top: 10px;

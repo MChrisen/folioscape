@@ -61,7 +61,7 @@ test('a screen has a name from its address, and is switched alone or with all th
     assert.equal(await again.remove('koekken'), true);
     assert.deepEqual(again.state().screens, []);
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   }
 });
 test('the page leaves to the helper what the helper can do', async () => {
@@ -76,7 +76,7 @@ test('the page leaves to the helper what the helper can do', async () => {
     gone();
     assert.deepEqual(told.findLast(([l]) => l === 'page')[1].by, { power: false, brightness: false });
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   }
 });
 test('names become ids, and the darkness follows the brightness', () => {
@@ -107,7 +107,7 @@ test('only our own page adds a screen, and a full list makes room', async () => 
     assert.ok(s.has('tv-29') && !s.has('tv-0'));
     await wait(30);
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   }
 });
 
@@ -329,7 +329,7 @@ test('a program has its own key, a pass works once, and clearing shuts everybody
     await a.clear(r);
     assert.ok(!a.allowed(as({ cookie: tv })));
   } finally {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   }
 });
 
@@ -411,7 +411,7 @@ before(async () => {
 after(async () => {
   child.kill();
   await new Promise((r) => child.once('exit', r));
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
 });
 test('the day in one answer, and amounts only when they are asked for', async () => {
   const h = (await call('/api/home')).body,
