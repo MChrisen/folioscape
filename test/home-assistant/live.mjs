@@ -113,7 +113,7 @@ const stop = new AbortController(),
   news = [];
 fetch(BOARD + '/api/events?board&screen=Kitchen', {
   signal: stop.signal,
-  headers: key ? { Authorization: 'Bearer ' + key } : {},
+  headers: { 'X-Folioscape': '1', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
 })
   .then(async (r) => {
     for await (const b of r.body) news.push(Buffer.from(b).toString());

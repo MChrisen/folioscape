@@ -114,6 +114,7 @@ Guest mode hides the amounts on the screens, not in Home Assistant.
 ## If something is wrong
 
 - **It is not found by itself.** Home Assistant and the board must be on the same network. Otherwise type the address.
+- **The board has got a new address.** Press the three dots on the integration and choose **Reconfigure**. With a PIN, Home Assistant does not follow by itself, because another device could pretend to be the board.
 - **The TV stays black or says it cannot connect.** Open **Configure** on the integration and enter the address a TV can reach, such as `http://192.168.1.10:8787`.
 - **A screen has the wrong name.** The name comes from its address. Change it there, and delete the old device.
 - **Home Assistant asks for the PIN again.** It does when you change the PIN or sign out other devices.

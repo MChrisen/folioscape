@@ -2,6 +2,7 @@
 // A screen gets a name from its address (/?screen=Kitchen). Screens without a name follow the common state together.
 // A screen can also have a helper beside the browser (tools/screen-helper.mjs), which can switch the display itself off.
 // Kept in screens.json, so a restart in the middle of the night does not light up the living room.
+import { createHash } from 'node:crypto';
 import { readJson, writeJson } from './storage.mjs';
 export const DIMMEST = 5,
   NAME_MAX = 30;
@@ -13,16 +14,14 @@ const MOST = 24,
           .trim()
           .slice(0, NAME_MAX)
       : '';
-/** "Stuen 1" → stuen-1. Empty when there is nothing to make a name of */
-export const screenId = (name) =>
-  cleanName(name)
-    .toLowerCase()
-    .replace(/æ/g, 'ae')
-    .replace(/ø/g, 'oe')
-    .replace(/å/g, 'aa')
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+/** "Stuen 1" → stuen-1. A name in other letters, or only a picture, gets a number made from it: リビング → s-3f2a91c4. Empty when there is no name */
+export const screenId = (name) => {
+  const clean = cleanName(name),
+    plain = clean.toLowerCase().replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa').normalize('NFKD'),
+    id = plain.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!clean || (id && !/[^\u0000-\u007f]/.test(plain.replace(/[^\p{L}\p{N}]/gu, '')))) return id;
+  return (id || 's') + '-' + createHash('sha256').update(clean).digest('hex').slice(0, 8);
+};
 const brightness = (x) =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(100, Math.max(DIMMEST, Math.round(x))) : null;
 /** tell(connection, state): to one screen · changed(): something the others may want to know */
@@ -85,10 +84,15 @@ export async function createScreens({ file, now = Date.now, tell = () => {}, cha
     };
   }
   /** A connection has been opened. Returns a function to call when it closes */
-  function attach(l, { name = '', helper = false, can = [] } = {}) {
+  function attach(l, { name = '', helper = false, can = [], mayName = true } = {}) {
     let id = screenId(name);
     if (id && !named.has(id)) {
-      if (named.size >= MOST) id = '';
+      /* full: the one that has been away longest makes room */
+      if (mayName && named.size >= MOST) {
+        const away = [...named].filter(([x]) => !connections(x).length).sort(([, a], [, b]) => a.seen - b.seen)[0];
+        if (away) named.delete(away[0]);
+      }
+      if (!mayName || named.size >= MOST) id = '';
       else {
         named.set(id, { name: cleanName(name), on: true, brightness: 100, seen: now() });
         save();

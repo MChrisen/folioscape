@@ -67,17 +67,33 @@ export async function findDisplay(env = process.env, run = (c, a) => exec(c, a, 
   return out;
 }
 /** Does what the server says, one thing at a time, and only when something has changed */
-export function follower(display, { wait = AFTER_FADE, log = () => {} } = {}) {
+export function follower(display, { wait = AFTER_FADE, log = () => {}, again = 3000 } = {}) {
   let on = null,
-    level = null,
+    level = null /* what the display is known to have */,
+    wanted = null,
     timer = 0,
     queue = Promise.resolve();
   const does = (what, job) =>
     (queue = queue.then(job).catch((e) => log(`${what} did not work: ${String(e.message).trim().split('\n')[0]}`)));
   const light = (n) => {
-    if (!display.brightness || n === level || !Number.isFinite(n)) return;
-    level = n;
-    does('Brightness', () => display.brightness(n));
+    if (!display.brightness || n === (wanted ?? level) || !Number.isFinite(n)) return;
+    wanted = n;
+    does('Brightness', async () => {
+      /* a display that has just been woken does not answer for the first few seconds */
+      for (let tries = 1; wanted === n && on; tries++)
+        try {
+          await display.brightness(n);
+          level = n;
+          break;
+        } catch (e) {
+          if (tries === 4) {
+            wanted = null;
+            throw e;
+          }
+          await new Promise((r) => setTimeout(r, again));
+        }
+      if (wanted === n) wanted = null;
+    });
   };
   return (s) => {
     if (typeof s?.on !== 'boolean') return;
@@ -95,6 +111,31 @@ export function follower(display, { wait = AFTER_FADE, log = () => {} } = {}) {
       if (display.power) does('Switching on', () => display.power(true));
     }
     light(s.brightness);
+  };
+}
+/** Trades the PIN for a key, and never makes the same mistake twice: wrong guesses are counted for the whole house, and would lock the phones out too.
+    Returns a function that gives the key, or throws with the reason */
+export function unlocker({ base, pin, client, get = fetch, now = Date.now }) {
+  let wrong = false,
+    until = 0;
+  return async () => {
+    if (!pin) throw new Error('There is a PIN. Start the helper once with FOLIOSCAPE_PIN=…');
+    if (wrong) throw new Error('The PIN is wrong. Start the helper again with the right one');
+    if (now() < until) throw new Error('Too many wrong PINs. Waiting before the next try');
+    const r = await get(base + '/api/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: base },
+        body: JSON.stringify({ pin, client }),
+        signal: AbortSignal.timeout(8000),
+      }),
+      a = await r.json();
+    if (a.key) return a.key;
+    if (r.status === 403 || a.tried) wrong = true;
+    if (r.status === 429 && !wrong) {
+      until = now() + (a.seconds || 60) * 1000;
+      throw new Error('Too many wrong PINs. Waiting before the next try');
+    }
+    throw new Error(wrong ? 'The PIN is wrong. Start the helper again with the right one' : 'The PIN was not accepted');
   };
 }
 /* a service that starts before or outside the desktop does not know where the desktop is */
@@ -129,18 +170,9 @@ async function main() {
   log(
     `Folioscape screen helper: "${screen}" on ${base}, ${can.join(' and ')}${display.how ? ' with ' + display.how : ''}`,
   );
+  const ask = unlocker({ base, pin: process.env.FOLIOSCAPE_PIN, client: 'helper ' + screen });
   async function unlock() {
-    const pin = process.env.FOLIOSCAPE_PIN;
-    if (!pin) throw new Error('There is a PIN. Start the helper once with FOLIOSCAPE_PIN=…');
-    const r = await fetch(base + '/api/unlock', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: base },
-        body: JSON.stringify({ pin, client: 'helper ' + screen }),
-        signal: AbortSignal.timeout(8000),
-      }),
-      a = await r.json();
-    if (!a.key) throw new Error('The PIN was not accepted');
-    key = a.key;
+    key = await ask();
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, key + '\n', { mode: 0o600 });
   }
@@ -150,7 +182,7 @@ async function main() {
     let silent = setTimeout(() => stop.abort(), SILENT);
     try {
       const r = await fetch(`${base}/api/events?helper=${can.join()}&screen=${encodeURIComponent(screen)}`, {
-        headers: key ? { Authorization: 'Bearer ' + key } : {},
+        headers: { 'X-Folioscape': '1', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
         signal: stop.signal,
       });
       if (r.status === 401) await unlock();

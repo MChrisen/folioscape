@@ -91,7 +91,7 @@ The integration only talks to the server over HTTP: `GET /api/home` has everythi
 python -m pytest test/home-assistant -c test/home-assistant/pytest.ini
 ```
 
-**To release,** change the version in `package.json`, `custom_components/folioscape/manifest.json` and `home-assistant/folioscape/config.yaml`, add it to the app's `CHANGELOG.md`, and write `docs/releases/v<version>.md`. When that reaches `main`, `release.yml` builds the app and makes the release.
+**To release,** change the version in `package.json`, `custom_components/folioscape/manifest.json` and `home-assistant/folioscape/config.yaml`, add it to the app's `CHANGELOG.md`, and write `docs/releases/v<version>.md`. Push the branch to `release/<version>` first. That builds the app's image, which has to be there before Home Assistant hears about the new version. When the change reaches `main`, `release.yml` makes the release.
 
 ## Try any moment
 

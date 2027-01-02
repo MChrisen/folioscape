@@ -728,6 +728,9 @@ async function api(q, r, u) {
     if (!closed && (helper || u.searchParams.has('board')))
       detach = board.screens.attach(r, {
         name: u.searchParams.get('screen') || '',
+        /* a page on the internet can open this address too, but it can neither read our page nor send a header of its own */
+        mayName:
+          u.searchParams.get('page') === board.pageKey || q.headers['x-folioscape'] === '1' || board.access.byKey(q),
         helper,
         can: (u.searchParams.get('helper') || '').split(','),
       });
@@ -764,7 +767,7 @@ const server = http.createServer(async (q, r) => {
       t = TYPES[path.extname(f)];
     if (!t || !f.startsWith(ROOT + path.sep) || /[/\\]\./.test(p)) return json(r, { error: 'missing' }, 404);
     let d = await fs.readFile(f);
-    if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, '<html data-server');
+    if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, `<html data-server="${board.pageKey}"`);
     r.writeHead(200, { 'Content-Type': t, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     r.end(q.method === 'HEAD' ? undefined : d);
   } catch (e) {
@@ -799,7 +802,10 @@ server.listen(PORT, HOST, () => {
       name: 'Folioscape ' + board.id.slice(0, 4),
       host: 'folioscape-' + board.id.slice(0, 8),
       port: PORT,
-      ips: lanUrls().map((x) => new URL(x).hostname),
+      /* only the best one: Home Assistant takes whichever it likes, and that could be Docker's or Tailscale's */
+      ips: lanUrls()
+        .slice(0, 1)
+        .map((x) => new URL(x).hostname),
       txt: { id: board.id, version: VERSION },
     }));
   refreshDay();

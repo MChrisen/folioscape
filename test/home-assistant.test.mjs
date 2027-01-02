@@ -9,8 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createScreens, screenId } from '../tools/screens.mjs';
-import { questions, announcement, TYPE } from '../tools/mdns.mjs';
-import { reader, follower, findDisplay } from '../tools/screen-helper.mjs';
+import { questions, announcement, announce, TYPE } from '../tools/mdns.mjs';
+import { reader, follower, findDisplay, unlocker } from '../tools/screen-helper.mjs';
 import { weatherOf, marketAt } from '../tools/home.mjs';
 import { createAccess } from '../tools/access.mjs';
 import { trade } from './helpers.mjs';
@@ -84,13 +84,78 @@ test('names become ids, and the darkness follows the brightness', () => {
   assert.equal(screenId('  Living  Room! '), 'living-room');
   assert.equal(screenId('æ/ø/å'), 'ae-oe-aa');
   assert.equal(screenId('<>'), '');
+  for (const name of ['リビング', 'Телевизор', '📺']) assert.match(screenId(name), /^s-[0-9a-f]{8}$/);
+  assert.notEqual(screenId('リビング 2'), screenId('キッチン 2'));
+  assert.equal(screenId(screenId('リビング 2')), screenId('リビング 2'), 'an id stays itself');
   assert.equal(sheetAt({ on: false }), 1);
   assert.equal(sheetAt({ on: true, brightness: 100 }), 0);
   assert.ok(sheetAt({ on: true, brightness: 0 }) < 0.9, 'never so dark that it looks switched off');
   assert.equal(sheetAt({ on: true, brightness: 20, by: { brightness: true } }), 0);
 });
 
+test('only our own page adds a screen, and a full list makes room', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'screens-'));
+  try {
+    let now = 1;
+    const s = await createScreens({ file: path.join(dir, 's.json'), now: () => now++ });
+    s.attach('stranger', { name: 'Junk', mayName: false });
+    assert.deepEqual(s.state().screens, []);
+    s.attach('wall', { name: 'Wall' });
+    for (let i = 0; i < 30; i++) s.attach(i, { name: 'TV ' + i })();
+    assert.equal(s.state().screens.length, 24);
+    assert.ok(s.has('wall'), 'one that is open is never pushed out');
+    assert.ok(s.has('tv-29') && !s.has('tv-0'));
+    await wait(30);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 /* ---- the helper beside the browser ---- */
+test('the helper makes a wrong PIN only once, and waits when it is told to', async () => {
+  let asked = 0,
+    now = 0,
+    answer = { status: 403, error: 'wrong' };
+  const get = async () => (asked++, { status: answer.status, json: async () => answer }),
+    of = () => unlocker({ base: 'http://x', pin: '1234', client: 'helper Wall', get, now: () => now });
+  let ask = of();
+  for (let i = 0; i < 5; i++) await assert.rejects(ask(), /wrong/);
+  assert.equal(asked, 1);
+  /* somebody else has guessed too often */
+  ask = of();
+  answer = { status: 429, error: 'wait', seconds: 30 };
+  for (let i = 0; i < 5; i++) await assert.rejects(ask(), /Waiting/);
+  assert.equal(asked, 2);
+  now = 31e3;
+  answer = { status: 429, error: 'wait', seconds: 60, tried: true };
+  await assert.rejects(ask(), /wrong/);
+  now = 1e9;
+  await assert.rejects(ask(), /wrong/);
+  assert.equal(asked, 3);
+  answer = { status: 200, key: 'abc' };
+  assert.equal(await of()(), 'abc');
+});
+test('a display that is slow to wake gets its brightness a moment later', async () => {
+  let asleep = true;
+  const did = [],
+    follow = follower(
+      {
+        brightness: async (n) => {
+          did.push(n);
+          if (asleep) throw new Error('no answer');
+        },
+      },
+      { wait: 1, again: 20 },
+    );
+  follow({ on: true, brightness: 40 });
+  await wait(10);
+  asleep = false;
+  await wait(60);
+  assert.deepEqual(did, [40, 40]);
+  follow({ on: true, brightness: 40 });
+  await wait(10);
+  assert.deepEqual(did, [40, 40]);
+});
 test('the helper reads the stream however it is cut, and only acts on changes', async () => {
   const got = [],
     feed = reader((n, d) => got.push([n, d]));
@@ -139,6 +204,29 @@ test('the helper finds out how the display is switched', async () => {
 });
 
 /* ---- found on the network ---- */
+test('the announcement waits for a network that comes later', async () => {
+  let made = 0;
+  const sent = [],
+    create = () => {
+      const late = made++ > 0;
+      return {
+        on() {},
+        unref() {},
+        close() {},
+        setMulticastTTL() {},
+        bind: (p, ready) => setTimeout(ready, 1),
+        addMembership() {
+          if (!late) throw new Error('ENETUNREACH');
+        },
+        send: (b, p, g, done) => (sent.push(b), done()),
+      };
+    },
+    stop = announce(() => ({ name: 'F', host: 'f', port: 1, ips: ['192.168.1.9'], txt: {} }), { create, retry: 20 });
+  await wait(80);
+  assert.equal(made, 2);
+  assert.ok(sent.length);
+  await stop();
+});
 test('a question about Folioscape is recognised, and the answer can be read', () => {
   const ask = (name, type) =>
     Buffer.concat([
@@ -199,7 +287,7 @@ test('a program has its own key, a pass works once, and clearing shuts everybody
   try {
     let now = 1e12;
     const a = await createAccess(dir, { now: () => now, appKey: 'k'.repeat(43) }),
-      r = { setHeader: (n, v) => (r.cookie = v.split(';')[0]) },
+      r = { setHeader: (n, v) => ((r.cookie = v.split(';')[0]), (r.path = /Path=([^;]+)/.exec(v)[1])) },
       as = (headers) => ({
         headers: { host: '192.168.1.9:8787', ...headers },
         socket: { remoteAddress: '192.168.1.5' },
@@ -221,9 +309,22 @@ test('a program has its own key, a pass works once, and clearing shuts everybody
     assert.equal(await a.redeem(p, r), true);
     assert.ok(a.allowed(as({ cookie: r.cookie })));
     assert.equal(await a.redeem(p, r), false, 'only once');
+    /* two televisions with the same screen do not shut each other out, and thirty of them do not shut a program out */
+    await a.redeem(a.pass('screen:tv:one'), r);
+    const one = r.cookie,
+      program = await a.unlock('4711', r, 'home-assistant');
+    await a.redeem(a.pass('screen:tv:two'), r);
+    assert.ok(a.allowed(as({ cookie: one })));
+    for (let i = 0; i < 40; i++) await a.redeem(a.pass('screen:more:' + i), r);
+    assert.ok(a.allowed(as({ authorization: 'Bearer ' + program })));
     const late = a.pass('screen:tv');
     now += 6 * 6e4;
     assert.equal(await a.redeem(late, r), false, 'too old');
+    /* inside Home Assistant the other apps share the address, and must not be sent the cookie */
+    assert.equal(r.path, '/');
+    r.req = { fromHomeAssistant: true, headers: { 'x-ingress-path': '/api/hassio_ingress/a_B-1' } };
+    await a.unlock('4711', r);
+    assert.equal(r.path, '/api/hassio_ingress/a_B-1/');
     const tv = r.cookie;
     await a.clear(r);
     assert.ok(!a.allowed(as({ cookie: tv })));
@@ -358,7 +459,14 @@ test('one setting is changed without touching the others', async () => {
 test('a board hears when it is switched off, and guest mode can last an hour', async () => {
   const stop = new AbortController(),
     got = [];
-  const r = await fetch(base + '/api/events?board&screen=Kitchen', { signal: stop.signal }),
+  /* a page elsewhere can open the address, but not add a screen */
+  const junk = new AbortController();
+  await fetch(base + '/api/events?board&screen=Junk&page=x', { signal: junk.signal });
+  await wait(30);
+  assert.deepEqual((await call('/api/home')).body.screens.screens, []);
+  junk.abort();
+  const page = /data-server="([^"]+)"/.exec(await (await fetch(base + '/')).text())[1];
+  const r = await fetch(base + '/api/events?board&screen=Kitchen&page=' + page, { signal: stop.signal }),
     feed = reader((n, d) => got.push([n, d]));
   (async () => {
     for await (const b of r.body) feed(Buffer.from(b).toString());

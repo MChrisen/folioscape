@@ -15,7 +15,10 @@ const touch = () => {
 const who = () => {
   if (!isBoard()) return '';
   const name = new URLSearchParams(globalThis.location?.search).get('screen');
-  return '?board' + (name ? '&screen=' + encodeURIComponent(name) : '');
+  if (!name) return '?board';
+  /* proves that it is our own page, for only that may add a screen */
+  const page = globalThis.document?.documentElement?.dataset?.server;
+  return '?board&screen=' + encodeURIComponent(name) + (page ? '&page=' + encodeURIComponent(page) : '');
 };
 const isBoard = () => !/\/config(\.html)?\/?$/i.test(globalThis.location?.pathname || '');
 function stopWatch() {
