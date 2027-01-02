@@ -64,7 +64,15 @@ Reboot once and check that the board comes up on its own.
 
 - **No broken screen after a power cut.** It polls `http://127.0.0.1:8787/api/health` for up to 60 seconds before starting Chromium, so a reboot never lands on `ERR_CONNECTION_REFUSED`.
 - **Automatic crash recovery.** Because Chromium runs under `systemd --user` with `Restart=always`, a tab or browser crash brings the board back within seconds.
-- **Wayland GPU acceleration and RAM cache.** Chromium opens `http://127.0.0.1:8787/?screen` with V3D hardware rasterisation and keeps its disk cache in `/tmp/chromium-cache`, away from the SD card when `/tmp` is in memory (see step 6).
+- **Wayland GPU acceleration and RAM cache.** Chromium opens `http://127.0.0.1:8787/?screen=Wall` with V3D hardware rasterisation and keeps its disk cache in `/tmp/chromium-cache`, away from the SD card when `/tmp` is in memory (see step 6).
+
+**Does the server run somewhere else,** such as on your [Home Assistant computer](home-assistant.md)? Then skip step 2 and tell the kiosk where it is with `systemctl --user edit folioscape-kiosk.service`:
+
+```ini
+[Service]
+Environment=FOLIOSCAPE_SERVER=http://192.168.1.10:8787
+Environment=FOLIOSCAPE_SCREEN=Wall
+```
 
 ## 4. Daily clean refresh
 
@@ -121,7 +129,27 @@ Reboot once for the watchdog configuration to take effect.
 
 First turn off the desktop's own screen blanking in `sudo raspi-config` under *Display Options*, so the board stays awake all day.
 
-Folioscape's **Dim the screen at night** setting darkens the image, while [`docs/pi/folioscape-screen.sh`](pi/folioscape-screen.sh) can power the display down completely at night and dim its hardware backlight in the evening:
+Folioscape's **Dim the screen at night** setting darkens the image. There are two ways to also put the display itself to sleep.
+
+**From your phone or from Home Assistant.** The screen helper listens to the board and switches the display when you do, so a presence sensor can decide:
+
+```bash
+sudo apt install wlopm ddcutil
+sudo usermod -aG i2c "$USER"
+cp docs/pi/folioscape-screen-helper.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+echo 'systemctl --user --no-block start folioscape-screen-helper.service' >> ~/.config/labwc/autostart
+```
+
+If the server runs somewhere else, or the screen is not called `Wall`, set the same two `Environment=` lines as for the kiosk with `systemctl --user edit folioscape-screen-helper.service`. With a PIN, run the helper once by hand so it can get a key of its own, and stop it with Ctrl+C:
+
+```bash
+FOLIOSCAPE_PIN=… node tools/screen-helper.mjs --server http://192.168.1.10:8787 --screen Wall
+```
+
+Then reboot once. The helper has not been tried on a real Pi yet, so [tell us](https://github.com/MChrisen/folioscape/issues) how it goes.
+
+**At fixed times.** Choose one of the two, otherwise they work against each other. [`docs/pi/folioscape-screen.sh`](pi/folioscape-screen.sh) needs nothing but `cron`. It can power the display down completely at night and dim its hardware backlight in the evening:
 
 - **`off` / `on` via `wlr-randr`** switches the display output off at night, so the monitor goes to sleep and there is no glow in a dark room.
 - **`dim` / `bright` via `ddcutil`** adjusts the monitor's own hardware brightness (`VCP 10`) if your monitor supports DDC/CI. Install with `sudo apt install ddcutil` and make sure your user is in the `i2c` group (`sudo usermod -aG i2c "$USER"`).

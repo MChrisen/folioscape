@@ -250,7 +250,8 @@ test('with a PIN other devices can neither read nor change, and the board itself
   assert.equal((await ask('portfolio')).status, 200, 'the machine itself');
   assert.equal((await ask('portfolio', { phone: true, cookie: set.cookie })).status, 200, 'the phone that chose it');
   const file = readFileSync(path.join(data, 'access.json'), 'utf8');
-  assert.ok(!file.includes('4711') && !file.includes(set.cookie.split('=')[1]));
+  /* the whole PIN: four digits alone turn up by chance among the hex of a hash */
+  assert.ok(!file.includes('4711-x') && !file.includes(set.cookie.split('=')[1]));
   const ok = await ask('unlock', { method: 'POST', body: { pin: '4711-x' }, phone: true });
   assert.equal(ok.status, 200);
   assert.equal((await ask('portfolio', { phone: true, cookie: ok.cookie })).status, 200);
@@ -294,7 +295,7 @@ test('reload requires auth and same-origin and broadcasts an SSE reload event', 
   assert.equal((await ask('reload', { method: 'POST', phone: true })).status, 401);
   assert.equal((await ask('reload', { method: 'POST', origin: 'http://evil.example' })).status, 403);
   const c = new AbortController();
-  const r = await fetch(`http://127.0.0.1:${port}/api/events`, { signal: c.signal });
+  const r = await fetch(`http://127.0.0.1:${port}/api/events?board`, { signal: c.signal });
   assert.equal(r.status, 200);
   const gotReload = (async () => {
     let text = '';

@@ -1,0 +1,428 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Where is Folioscape?",
+        "description": "The address you open the board on, for example 192.168.1.10.",
+        "data": {
+          "host": "Address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "The name or the IP address of the computer Folioscape runs on.",
+          "port": "8787, unless you have changed it."
+        }
+      },
+      "reconfigure": {
+        "title": "Folioscape has moved",
+        "description": "The address you open the board on, for example 192.168.1.10.",
+        "data": {
+          "host": "Address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "The name or the IP address of the computer Folioscape runs on.",
+          "port": "8787, unless you have changed it."
+        }
+      },
+      "pin": {
+        "title": "The board has a PIN",
+        "description": "Home Assistant trades it for a key of its own. The PIN itself is not stored.",
+        "data": {
+          "pin": "PIN"
+        },
+        "data_description": {
+          "pin": "The one you type on your phone."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Folioscape wants the PIN again",
+        "description": "The PIN has been changed, or every device has been signed out.",
+        "data": {
+          "pin": "PIN"
+        },
+        "data_description": {
+          "pin": "The one you type on your phone."
+        }
+      },
+      "confirm": {
+        "title": "Folioscape is ready",
+        "description": "Every screen, guest mode and the numbers of the day are added to Home Assistant.",
+        "data": {
+          "amounts": "Show amounts in Home Assistant"
+        },
+        "data_description": {
+          "amounts": "Adds the total value, the gain and the day in money. Home Assistant keeps a history of them, and everybody who uses Home Assistant can see them. Without it you get percentages only."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "There is no answer from Folioscape at that address.",
+      "invalid_auth": "That PIN is not right.",
+      "too_many": "Too many attempts. Wait a little and try again."
+    },
+    "abort": {
+      "already_configured": "This Folioscape is already set up.",
+      "already_in_progress": "It is already being set up.",
+      "cannot_connect": "There is no answer from Folioscape.",
+      "reauth_successful": "Home Assistant has access again.",
+      "reconfigure_successful": "The new address is saved.",
+      "another_board": "That is another Folioscape."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Folioscape",
+        "data": {
+          "amounts": "Show amounts in Home Assistant",
+          "screen_address": "Address for other screens"
+        },
+        "data_description": {
+          "amounts": "Adds the total value, the gain and the day in money. Home Assistant keeps a history of them, and everybody who uses Home Assistant can see them. Without it you get percentages only.",
+          "screen_address": "Only if casting opens the wrong address. For example http://192.168.1.10:8787."
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Start with http:// or https://."
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "Folioscape does not answer: {error}"
+    },
+    "locked": {
+      "message": "Folioscape wants the PIN again."
+    },
+    "failed": {
+      "message": "Folioscape could not do it: {error}"
+    },
+    "no_address": {
+      "message": "The address of Folioscape could not be found. Enter an address for other screens under Configure."
+    },
+    "cast_failed": {
+      "message": "The board could not be opened on the screen: {error}"
+    },
+    "cannot_cast": {
+      "message": "{entity} cannot be told to open a web page. Chromecast, Google TV, Android TV, LG webOS and Fully Kiosk can."
+    },
+    "cannot_stop": {
+      "message": "{entity} is not a Chromecast. Use its own controls."
+    }
+  },
+  "entity": {
+    "switch": {
+      "screens": {
+        "name": "Screens"
+      },
+      "guest_mode": {
+        "name": "Guest mode"
+      },
+      "dim_tonight": {
+        "name": "Dim tonight"
+      },
+      "night_dimming": {
+        "name": "Dim at night"
+      },
+      "visitors": {
+        "name": "Visits from stocks"
+      },
+      "antics": {
+        "name": "The man’s antics"
+      },
+      "christmas": {
+        "name": "Snow and Christmas in December"
+      }
+    },
+    "number": {
+      "brightness": {
+        "name": "Brightness of all screens"
+      },
+      "dim_strength": {
+        "name": "How dark at night"
+      },
+      "screen_brightness": {
+        "name": "Brightness"
+      }
+    },
+    "time": {
+      "dim_start": {
+        "name": "Night begins"
+      },
+      "dim_end": {
+        "name": "Night ends"
+      }
+    },
+    "button": {
+      "show_weekend": {
+        "name": "Show the weekend view"
+      },
+      "idea": {
+        "name": "Give the man an idea"
+      },
+      "reload": {
+        "name": "Reload the boards"
+      }
+    },
+    "binary_sensor": {
+      "market_open": {
+        "name": "Market",
+        "state": {
+          "on": "Open",
+          "off": "Closed"
+        }
+      },
+      "earnings_today": {
+        "name": "Earnings today"
+      },
+      "visit": {
+        "name": "Stock visiting"
+      },
+      "record": {
+        "name": "Record day"
+      },
+      "screen_connected": {
+        "name": "Board open"
+      }
+    },
+    "event": {
+      "moment": {
+        "name": "Moment",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "market_open": "The market opened",
+              "market_close": "The market closed",
+              "record": "A new record",
+              "visit": "A stock came to visit",
+              "earnings_out": "Earnings are out",
+              "bloom": "In bloom, up 5%",
+              "thunder": "Thunder, down 3.5%"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "earnings": {
+        "name": "Earnings"
+      }
+    },
+    "sensor": {
+      "day": {
+        "name": "Today"
+      },
+      "weather": {
+        "name": "Weather in the landscape",
+        "state": {
+          "waterspout": "Waterspout",
+          "thunder": "Thunder",
+          "rain": "Rain",
+          "grey": "Grey",
+          "mist": "Mist",
+          "bright": "Bright",
+          "green": "Green meadow",
+          "bloom": "In bloom"
+        }
+      },
+      "currency_day": {
+        "name": "Exchange rates today"
+      },
+      "best": {
+        "name": "Best today"
+      },
+      "worst": {
+        "name": "Worst today"
+      },
+      "next_earnings": {
+        "name": "Next earnings"
+      },
+      "time_weighted": {
+        "name": "Time-weighted return"
+      },
+      "gain_percent": {
+        "name": "Gain in percent"
+      },
+      "stones": {
+        "name": "Stones in the cairn"
+      },
+      "milestone": {
+        "name": "To the next milestone in percent"
+      },
+      "market": {
+        "name": "Market phase",
+        "state": {
+          "overnight": "Night",
+          "pre": "Pre-market",
+          "open": "Open",
+          "after": "After hours",
+          "closed": "Closed"
+        }
+      },
+      "market_opens": {
+        "name": "Market opens"
+      },
+      "market_closes": {
+        "name": "Market closes"
+      },
+      "prices_at": {
+        "name": "Prices fetched"
+      },
+      "boards": {
+        "name": "Open boards"
+      },
+      "value": {
+        "name": "Total value"
+      },
+      "day_change": {
+        "name": "Today in money"
+      },
+      "gain": {
+        "name": "Gain"
+      },
+      "milestone_left": {
+        "name": "To the next milestone"
+      }
+    },
+    "select": {
+      "market": {
+        "name": "Market rhythm",
+        "state": {
+          "automatic": "Automatic",
+          "us": "United States (New York)",
+          "co": "Denmark (Copenhagen)",
+          "st": "Sweden (Stockholm)",
+          "ol": "Norway (Oslo)",
+          "he": "Finland (Helsinki)",
+          "de": "Germany (Frankfurt)",
+          "l": "United Kingdom (London)",
+          "pa": "France (Paris)",
+          "as": "Netherlands (Amsterdam)"
+        }
+      },
+      "language": {
+        "name": "Language",
+        "state": {
+          "automatic": "Automatic",
+          "da": "Dansk",
+          "en": "English"
+        }
+      },
+      "currency": {
+        "name": "Currency",
+        "state": {
+          "automatic": "Automatic"
+        }
+      },
+      "clock": {
+        "name": "Clock",
+        "state": {
+          "automatic": "Automatic",
+          "12": "12 hours",
+          "24": "24 hours"
+        }
+      },
+      "hemisphere": {
+        "name": "Seasons",
+        "state": {
+          "automatic": "Automatic",
+          "north": "Northern hemisphere",
+          "south": "Southern hemisphere"
+        }
+      },
+      "flag": {
+        "name": "Flag on a new record",
+        "state": {
+          "automatic": "Automatic",
+          "dk": "Denmark",
+          "se": "Sweden",
+          "no": "Norway",
+          "fi": "Finland",
+          "is": "Iceland",
+          "de": "Germany",
+          "nl": "Netherlands",
+          "be": "Belgium",
+          "fr": "France",
+          "it": "Italy",
+          "ie": "Ireland",
+          "pl": "Poland",
+          "at": "Austria",
+          "us": "United States",
+          "plain": "One colour",
+          "none": "No flag"
+        }
+      }
+    }
+  },
+  "services": {
+    "guest_mode": {
+      "name": "Guest mode",
+      "description": "Hides every amount on every screen. It ends at 03:00 unless you choose otherwise.",
+      "fields": {
+        "enabled": {
+          "name": "On",
+          "description": "Turn it on or off."
+        },
+        "duration": {
+          "name": "For how long",
+          "description": "From one minute to 24 hours."
+        },
+        "until_turned_off": {
+          "name": "Until it is turned off",
+          "description": "It stays on for as long as you like."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Only needed if you have more than one."
+        }
+      }
+    },
+    "show_weekend": {
+      "name": "Show the weekend view",
+      "description": "Shows the history of the portfolio on every screen for a while.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "From 1 to 30."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Only needed if you have more than one."
+        }
+      }
+    },
+    "cast": {
+      "name": "Show on a screen",
+      "description": "Opens the board on a television or a tablet. It becomes a screen of its own that can be dimmed and switched off.",
+      "fields": {
+        "entity_id": {
+          "name": "Screen",
+          "description": "Chromecast, Google TV, Android TV, LG webOS or Fully Kiosk."
+        },
+        "screen": {
+          "name": "Name of the screen",
+          "description": "What the screen is called in Folioscape. Otherwise the name of the player."
+        },
+        "guest": {
+          "name": "Without amounts",
+          "description": "This screen only ever shows percentages."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Only needed if you have more than one."
+        }
+      }
+    },
+    "stop_cast": {
+      "name": "Stop showing",
+      "description": "Closes the board on a Chromecast, if that is what it shows.",
+      "fields": {
+        "entity_id": {
+          "name": "Screen",
+          "description": "The Chromecast."
+        }
+      }
+    }
+  }
+}

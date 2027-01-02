@@ -88,6 +88,8 @@ Two devices can change the portfolio at the same time. The one that saves last s
 
 **One stock at a time.** Open a stock on the settings page to give it another name on the board or to keep it off the board. A hidden stock still counts in the total, but it is not named, does not visit and has no earnings day.
 
+**Screens.** Open the board with a name, `?screen=Kitchen`, and it gets a switch of its own on the settings page. A screen that is off fades to black and stops drawing. Touch it to wake it. [Home Assistant](home-assistant.md) can switch and dim the same screens, and a Raspberry Pi can put [the monitor itself](raspberry-pi.md#7-night-sleep-and-hardware-brightness) to sleep.
+
 **On your phone.** Add `config.html` to the home screen and it opens like an app. **On the wall right now** says what moves most, who reports next, how many stones the cairn has and how far it is to the next milestone.
 
 ## Guest mode

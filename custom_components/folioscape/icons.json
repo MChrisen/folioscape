@@ -1,0 +1,208 @@
+{
+  "entity": {
+    "switch": {
+      "screens": {
+        "default": "mdi:monitor-multiple"
+      },
+      "screen_power": {
+        "default": "mdi:monitor",
+        "state": {
+          "off": "mdi:monitor-off"
+        }
+      },
+      "guest_mode": {
+        "default": "mdi:eye",
+        "state": {
+          "on": "mdi:incognito"
+        }
+      },
+      "dim_tonight": {
+        "default": "mdi:theater"
+      },
+      "night_dimming": {
+        "default": "mdi:weather-night"
+      },
+      "visitors": {
+        "default": "mdi:hand-wave"
+      },
+      "antics": {
+        "default": "mdi:walk"
+      },
+      "christmas": {
+        "default": "mdi:snowflake"
+      }
+    },
+    "number": {
+      "brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "screen_brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "dim_strength": {
+        "default": "mdi:moon-waning-crescent"
+      }
+    },
+    "time": {
+      "dim_start": {
+        "default": "mdi:weather-sunset-down"
+      },
+      "dim_end": {
+        "default": "mdi:weather-sunset-up"
+      }
+    },
+    "button": {
+      "show_weekend": {
+        "default": "mdi:calendar-weekend"
+      },
+      "idea": {
+        "default": "mdi:lightbulb-on-outline"
+      },
+      "reload": {
+        "default": "mdi:refresh"
+      }
+    },
+    "binary_sensor": {
+      "market_open": {
+        "default": "mdi:bank-off-outline",
+        "state": {
+          "on": "mdi:bank"
+        }
+      },
+      "earnings_today": {
+        "default": "mdi:file-chart-outline",
+        "state": {
+          "on": "mdi:file-chart"
+        }
+      },
+      "visit": {
+        "default": "mdi:account-outline",
+        "state": {
+          "on": "mdi:hand-wave"
+        }
+      },
+      "record": {
+        "default": "mdi:flag-outline",
+        "state": {
+          "on": "mdi:flag-variant"
+        }
+      }
+    },
+    "event": {
+      "moment": {
+        "default": "mdi:creation"
+      }
+    },
+    "calendar": {
+      "earnings": {
+        "default": "mdi:calendar-star"
+      }
+    },
+    "sensor": {
+      "day": {
+        "default": "mdi:chart-line-variant"
+      },
+      "weather": {
+        "default": "mdi:weather-partly-cloudy",
+        "state": {
+          "waterspout": "mdi:weather-tornado",
+          "thunder": "mdi:weather-lightning",
+          "rain": "mdi:weather-rainy",
+          "grey": "mdi:weather-cloudy",
+          "mist": "mdi:weather-fog",
+          "bright": "mdi:weather-partly-cloudy",
+          "green": "mdi:grass",
+          "bloom": "mdi:flower-tulip"
+        }
+      },
+      "currency_day": {
+        "default": "mdi:swap-horizontal"
+      },
+      "best": {
+        "default": "mdi:arrow-up-thin"
+      },
+      "worst": {
+        "default": "mdi:arrow-down-thin"
+      },
+      "next_earnings": {
+        "default": "mdi:calendar-arrow-right"
+      },
+      "time_weighted": {
+        "default": "mdi:chart-timeline-variant"
+      },
+      "gain_percent": {
+        "default": "mdi:percent"
+      },
+      "stones": {
+        "default": "mdi:layers-triple"
+      },
+      "milestone": {
+        "default": "mdi:sign-direction"
+      },
+      "market": {
+        "default": "mdi:clock-outline"
+      },
+      "market_opens": {
+        "default": "mdi:clock-start"
+      },
+      "market_closes": {
+        "default": "mdi:clock-end"
+      },
+      "prices_at": {
+        "default": "mdi:cloud-download-outline"
+      },
+      "boards": {
+        "default": "mdi:monitor-multiple"
+      },
+      "value": {
+        "default": "mdi:image-filter-hdr"
+      },
+      "day_change": {
+        "default": "mdi:chart-line-variant"
+      },
+      "gain": {
+        "default": "mdi:trending-up"
+      },
+      "milestone_left": {
+        "default": "mdi:sign-direction"
+      },
+      "stock": {
+        "default": "mdi:chart-line-variant"
+      }
+    },
+    "select": {
+      "market": {
+        "default": "mdi:earth"
+      },
+      "language": {
+        "default": "mdi:translate"
+      },
+      "currency": {
+        "default": "mdi:cash"
+      },
+      "clock": {
+        "default": "mdi:clock-outline"
+      },
+      "hemisphere": {
+        "default": "mdi:sun-snowflake-variant"
+      },
+      "flag": {
+        "default": "mdi:flag-variant"
+      }
+    }
+  },
+  "services": {
+    "guest_mode": {
+      "service": "mdi:incognito"
+    },
+    "show_weekend": {
+      "service": "mdi:calendar-weekend"
+    },
+    "cast": {
+      "service": "mdi:cast"
+    },
+    "stop_cast": {
+      "service": "mdi:cast-off"
+    }
+  }
+}

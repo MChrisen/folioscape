@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Starts Chromium in full-screen kiosk mode once the local Folioscape server is ready.
+# Starts Chromium in full-screen kiosk mode once the Folioscape server is ready.
 # Waits up to 60 seconds for /api/health so power-loss reboots never land on ERR_CONNECTION_REFUSED.
 
 set -euo pipefail
 
-URL="${FOLIOSCAPE_URL:-http://127.0.0.1:8787/?screen}"
-HEALTH_URL="${FOLIOSCAPE_HEALTH_URL:-http://127.0.0.1:8787/api/health}"
+# FOLIOSCAPE_SERVER: another address when the server runs elsewhere, such as http://192.168.1.10:8787 for Home Assistant.
+# FOLIOSCAPE_SCREEN: what this screen is called in Home Assistant and on the phone. Letters, digits and hyphens.
+SERVER="${FOLIOSCAPE_SERVER:-http://127.0.0.1:8787}"
+URL="${FOLIOSCAPE_URL:-$SERVER/?screen=${FOLIOSCAPE_SCREEN:-Wall}}"
+HEALTH_URL="${FOLIOSCAPE_HEALTH_URL:-$SERVER/api/health}"
 WAIT_SECONDS="${FOLIOSCAPE_WAIT_SECONDS:-60}"
 CACHE_DIR="${FOLIOSCAPE_CACHE_DIR:-/tmp/chromium-cache}"
 

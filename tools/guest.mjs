@@ -13,8 +13,9 @@ export async function createGuest({ file, zone, now, tell, check = CHECK }) {
     const on = until > now();
     return { on, until: on ? until : null, indefinite: false };
   };
-  async function set(on, { indefinite = false } = {}) {
-    until = on ? (indefinite ? Infinity : nextAt(now(), ENDS_AT, zone())) : 0;
+  /** minutes: how long, instead of until 03:00 */
+  async function set(on, { indefinite = false, minutes = 0 } = {}) {
+    until = !on ? 0 : indefinite ? Infinity : minutes > 0 ? now() + minutes * 6e4 : nextAt(now(), ENDS_AT, zone());
     /* the screens come first: a full or read-only card must not leave the amounts standing in front of the guests */
     tell(state());
     try {

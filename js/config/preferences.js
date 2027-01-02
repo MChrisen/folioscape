@@ -103,10 +103,22 @@ function dimControls() {
     d.strength,
   )}</select></label></div>`;
 }
-function roomControls({ dimTonight = null, roomNote = null, roomBusy = false }) {
+/* one switch for each screen that has a name, or one for all of them when none has. Nothing to switch, nothing to show */
+function screenSwitches(screens) {
+  if (!screens || !(screens.screens?.length || screens.connected)) return '';
+  const line = (id, name, on, away) =>
+      `<li><label class="toggle"><input type="checkbox" role="switch" data-f="s-${esc(id)}" data-screen="${esc(id)}"${on ? ' checked' : ''}><span>${esc(name)}${away ? ` <span class="muted">${t('room.away')}</span>` : ''}</span></label></li>`,
+    list = screens.screens || [];
+  return `<ul class="toggle-list" aria-label="${t('room.screens')}">${
+    list.length
+      ? list.map((s) => line(s.id, t('room.named', { name: s.name }), s.on, !s.connected)).join('')
+      : line('', t('room.screen'), screens.on, false)
+  }</ul>`;
+}
+function roomControls({ screens = null, dimTonight = null, roomNote = null, roomBusy = false }) {
   if (!SERVER) return '';
   const dimmed = !!dimTonight?.on;
-  return `<div class="room-controls"><p class="buttons"><button type="button" class="pill${dimmed ? ' is-active' : ''}" data-g="dimTonight" data-f="dimTonight" aria-pressed="${dimmed}"${roomBusy ? ' disabled' : ''}>${t(dimmed ? 'room.dimTonightOn' : 'room.dimTonight')}</button><button type="button" data-g="showWeekend" data-f="showWeekend"${roomBusy ? ' disabled' : ''}>${t('room.showWeekend')}</button></p>${noteHtml(roomNote)}</div>`;
+  return `<div class="room-controls">${screenSwitches(screens)}<p class="buttons"><button type="button" class="pill${dimmed ? ' is-active' : ''}" data-g="dimTonight" data-f="dimTonight" aria-pressed="${dimmed}"${roomBusy ? ' disabled' : ''}>${t(dimmed ? 'room.dimTonightOn' : 'room.dimTonight')}</button><button type="button" data-g="showWeekend" data-f="showWeekend"${roomBusy ? ' disabled' : ''}>${t('room.showWeekend')}</button></p>${noteHtml(roomNote)}</div>`;
 }
 const BACKUP_DAYS = 90;
 export const isBackupDue = (lastBackup, now = Date.now()) => {
@@ -196,6 +208,7 @@ export function preferencesHtml({
   roomNote = null,
   newYork = true,
   dimTonight = null,
+  screens = null,
   roomBusy = false,
   backupDue = false,
   systemOpen = false,
@@ -204,7 +217,7 @@ export function preferencesHtml({
 } = {}) {
   const opens = localTime(times(nextDay(new Date().toISOString().slice(0, 10))).open).clock,
     lastBackup = settings.get().lastBackup || '';
-  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', newYork ? t('pref.opens', { time: opens }) : '')}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ dimTonight, roomNote, roomBusy })}</div></section>
+  return `<section aria-labelledby="i-board" id="choice"><h2 id="i-board">${t('board')}</h2><div>${problem ? `<p class="answer" role="alert">${esc(problem)}</p>` : ''}<ul class="choices">${row('language')}${row('base', approx?.quantity ? t('pref.approx', { n: approx.quantity, currencies: approx.currencies.join(', ') }) : '')}${row('market')}${row('timeZone', newYork ? t('pref.opens', { time: opens }) : '')}${row('clock')}${row('name')}${row('hemisphere')}</ul><ul class="toggle-list">${toggle('nightDim')}</ul>${dimControls()}${roomControls({ screens, dimTonight, roomNote, roomBusy })}</div></section>
  <section aria-labelledby="i-days"><h2 id="i-days">${t('days')}</h2><div><ul class="toggle-list">${['visitors', 'antics', 'christmas'].map(toggle).join('')}</ul><ul class="choices">${row('flag')}</ul></div></section>
  ${phoneQrSection({ health })}
  ${SERVER ? `<section aria-labelledby="i-pin"><h2 id="i-pin">${t('pin')}</h2><div><p class="prose">${t(settings.hasPin() ? 'pin.on' : 'pin.off')}</p><p class="buttons"><button data-g="pin" data-f="pin">${t(settings.hasPin() ? 'pin.change' : 'pin.choose')}</button>${settings.hasPin() ? `<button class="text" data-g="clearSessions" data-f="clearSessions"${clearing ? ' disabled' : ''}>${t('pin.clearOthers')}</button><button class="text" data-g="pinoff">${t('pin.remove')}</button>` : ''}</p>${noteHtml(pinNote)}</div></section>` : ''}

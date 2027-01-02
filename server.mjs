@@ -2,6 +2,8 @@
 // Folioscape: serves the board and the settings, stores the portfolio locally and fetches prices. No dependencies.
 //   node server.mjs [--open]   http://localhost:8787, and on the machine's address for phone, computer and TV on the same network
 //   FOLIOSCAPE_NOW=2026-12-24T17:20Z     trial: the server believes that is the time and plays back the day's prices from there. FOLIOSCAPE_SPEED=60 plays an hour in a minute
+//   FOLIOSCAPE_ANNOUNCE=0                do not tell the home network that there is a Folioscape here (Home Assistant finds it that way)
+//   FOLIOSCAPE_ADDRESS, FOLIOSCAPE_APP_KEY, FOLIOSCAPE_INGRESS_FROM: set by tools/home-assistant-app.mjs when it runs as an app in Home Assistant
 //   PORT=8787  HOST=127.0.0.1 (this machine only)  FOLIOSCAPE_DATA=~/.folioscape (this is where the portfolio lives, outside the folder with the page)
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -34,11 +36,16 @@ import {
   rateLimitUntil,
 } from './tools/day.mjs';
 import { nextDay, times, useMarket } from './js/time.js';
-import { resolveMarket, marketOfSymbol } from './js/markets.js';
+import { resolveMarket, marketOfSymbol, MARKET_CHOICES } from './js/markets.js';
+import { BASES } from './js/currency.js';
+import { LANGUAGES } from './js/i18n.js';
+import { FLAGS } from './js/flags.js';
 import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs';
 import { createDayHistory } from './tools/day-history.mjs';
 import { createReported } from './tools/reported.mjs';
 import { createEarningsCache } from './tools/earnings.mjs';
+import { createHome } from './tools/home.mjs';
+import { announce } from './tools/mdns.mjs';
 import { readJson, writeJson, writeAtomic, createDaySaver } from './tools/storage.mjs';
 import { isLocalHost as local } from './tools/access.mjs';
 import { pickLanUrls, wantsOpen, alreadyRunning, openBrowser } from './tools/launch.mjs';
@@ -51,7 +58,10 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url)),
   PORT = +process.env.PORT || 8787,
   HOST = process.env.HOST || '0.0.0.0',
   LAN_EXPOSED = HOST !== '127.0.0.1' && HOST !== '::1' && HOST !== 'localhost',
-  lanUrls = () => (LAN_EXPOSED ? pickLanUrls(os.networkInterfaces(), PORT) : []),
+  /* in a container only the machine outside knows its own address */
+  ADDRESS = process.env.FOLIOSCAPE_ADDRESS || '',
+  INGRESS_FROM = process.env.FOLIOSCAPE_INGRESS_FROM || '',
+  lanUrls = () => (ADDRESS ? [ADDRESS] : LAN_EXPOSED && !INGRESS_FROM ? pickLanUrls(os.networkInterfaces(), PORT) : []),
   DATA = path.resolve(
     (process.env.FOLIOSCAPE_DATA || path.join(os.homedir(), '.folioscape')).replace(/^~(?=\/)/, os.homedir()),
   );
@@ -183,6 +193,8 @@ const board = await createBoard({
     readBody: (q) => body(q),
     json: (...a) => json(...a),
     send: (...a) => send(...a),
+    sendTo: (l, name, o) => writeSse(l, event(name, o)),
+    appKey: process.env.FOLIOSCAPE_APP_KEY || '',
     changed() {
       lastSpark = 0;
       refreshDay();
@@ -430,7 +442,12 @@ const earningsNow = (d) =>
 let raw = null;
 const sector = await sectors(DATA);
 /* the exchange the day follows is decided by the user's market setting or by the largest value share of holdings, by the same rule as on the board */
-let followed = '';
+let followed = '',
+  exchange = null;
+const follow = (code) => {
+  exchange = code;
+  useMarket(code);
+};
 async function market(t) {
   const choice = board.market(),
     S = await symbols(t),
@@ -438,7 +455,7 @@ async function market(t) {
   if (n === followed) return;
   if (choice) {
     followed = n;
-    useMarket(resolveMarket(choice, []));
+    follow(resolveMarket(choice, []));
     return;
   }
   let l = S.map((s) => [s, 1]);
@@ -454,7 +471,7 @@ async function market(t) {
     if (v.length) l = v;
     if (S.every((s) => stocks[s])) followed = n;
   } catch {}
-  useMarket(resolveMarket(null, l));
+  follow(resolveMarket(null, l));
 }
 /* only a split on Yahoo's own list may hold a price back. If a stock jumps like one, its list is fetched again first */
 async function withSplit(D, sp, qu, now, from = null) {
@@ -487,8 +504,9 @@ const SSE_MAX_BUFFER = 262144,
       dropListener(l);
     }
   },
+  event = (name, o) => `event: ${name}\ndata: ${JSON.stringify(o)}\n\n`,
   send = (name, o) => {
-    const payload = `event: ${name}\ndata: ${JSON.stringify(o)}\n\n`;
+    const payload = event(name, o);
     for (const l of [...listeners.keys()]) writeSse(l, payload);
   },
   json = (r, o, k = 200) => {
@@ -546,7 +564,7 @@ async function health() {
     piThrottled,
     lanOpenWithoutPin: Boolean(!board.access.on && LAN_EXPOSED),
     lanUrl: lanUrls()[0] || null,
-    screens: listeners.size,
+    screens: board.screens.state().connected,
     yahoo: {
       lastQuoteAt,
       lastSparkAt: lastSparkOkAt,
@@ -554,6 +572,42 @@ async function health() {
       errors: failures,
       hasOvernight,
     },
+  };
+}
+/* ---- for Home Assistant, see tools/home.mjs ---- */
+const VERSION = JSON.parse(await fs.readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
+const home = createHome({
+  portfolio: () => board.portfolio(),
+  async stocks(t) {
+    const out = {};
+    for (const s of (await symbolGroups(t)).all) {
+      const c = await read(file(s));
+      if (c?.a) out[s] = c.a;
+    }
+    return out;
+  },
+  day: () => day,
+  earnings: () => earningsNow(day),
+  base: board.base,
+  zone: board.zone,
+  clock,
+  exchange: () => exchange,
+});
+async function homeAnswer(amounts) {
+  const [h, s] = await Promise.all([home({ amounts }), health()]);
+  return {
+    id: board.id,
+    version: VERSION,
+    name: board.settings().name,
+    address: lanUrls()[0] || null,
+    pin: board.access.on,
+    guest: board.guest(),
+    dimTonight: board.dimTonight(),
+    screens: board.screens.state(),
+    settings: board.settings(),
+    choices: { language: Object.keys(LANGUAGES), base: BASES, market: MARKET_CHOICES, flag: Object.keys(FLAGS) },
+    health: s,
+    ...h,
   };
 }
 /* a request that is too large is heard to the end and thrown away, otherwise the sender never gets to read the answer. There is an end to that too */
@@ -584,8 +638,10 @@ async function api(q, r, u) {
   if (q.headers['sec-fetch-site'] === 'cross-site') return json(r, { error: 'refused' }, 403);
   if (u.pathname === '/api/health' && q.method === 'GET')
     /* a locked device only learns that the board is there */
-    return json(r, board.access.allowed(q) ? await health() : { ok: true });
+    return json(r, { ...(board.access.allowed(q) ? await health() : { ok: true }), id: board.id, version: VERSION });
   if (await board.handle(q, r, u)) return;
+  if (u.pathname === '/api/home' && q.method === 'GET')
+    return json(r, await homeAnswer(u.searchParams.get('amounts') === '1'));
   if (u.pathname === '/api/portfolio' && q.method === 'GET') {
     const t = await board.portfolio(),
       g = t && (await symbolGroups(t)),
@@ -647,12 +703,14 @@ async function api(q, r, u) {
     const saved = version(await board.portfolio());
     q.socket?.setKeepAlive?.(true, 15000);
     r.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-    let closed = false;
+    let closed = false,
+      detach = null;
     const cleanup = () => {
         if (closed) return;
         closed = true;
         clearInterval(p);
         listeners.delete(r);
+        detach?.();
       },
       p = setInterval(() => writeSse(r, 'event: ping\ndata: 1\n\n'), 30e3);
     listeners.set(r, cleanup);
@@ -665,19 +723,42 @@ async function api(q, r, u) {
       `retry: 5000\n\nevent: guest\ndata: ${JSON.stringify(board.guest())}\n\nevent: saved\ndata: ${JSON.stringify(saved)}\n\n` +
         (dim.on ? `event: dim\ndata: ${JSON.stringify(dim)}\n\n` : ''),
     );
+    /* a board, or the helper beside one. Phones and programs only listen */
+    const helper = u.searchParams.has('helper');
+    if (!closed && (helper || u.searchParams.has('board')))
+      detach = board.screens.attach(r, {
+        name: u.searchParams.get('screen') || '',
+        /* a page on the internet can open this address too, but it can neither read our page nor send a header of its own */
+        mayName:
+          u.searchParams.get('page') === board.pageKey || q.headers['x-folioscape'] === '1' || board.access.byKey(q),
+        helper,
+        can: (u.searchParams.get('helper') || '').split(','),
+      });
     return;
   }
   json(r, { error: 'missing' }, 404);
 }
 const server = http.createServer(async (q, r) => {
   try {
-    if (!local(q.headers.host)) return json(r, { error: 'refused' }, 403);
+    /* opened inside Home Assistant: it has checked who is asking, and the address is Home Assistant's own. Only believed from the one place it can come from */
+    q.fromHomeAssistant =
+      !!INGRESS_FROM &&
+      (q.socket.remoteAddress || '').replace(/^::ffff:/, '') === INGRESS_FROM &&
+      !!(q.headers['x-forwarded-prefix'] || q.headers['x-ingress-path']);
+    if (!q.fromHomeAssistant && !local(q.headers.host)) return json(r, { error: 'refused' }, 403);
     const u = new URL(q.url, 'http://x');
     if (u.pathname.startsWith('/api/')) return await api(q, r, u);
     if (q.method !== 'GET' && q.method !== 'HEAD') return json(r, { error: 'missing' }, 405);
     let p = decodeURIComponent(u.pathname);
+    /* a screen that cannot type a PIN: the pass becomes a cookie, and the address is cleaned */
+    if (u.searchParams.has('pass')) {
+      await board.access.redeem(u.searchParams.get('pass'), r);
+      u.searchParams.delete('pass');
+      r.writeHead(302, { Location: './' + path.posix.basename(u.pathname) + u.search, 'Cache-Control': 'no-store' });
+      return r.end();
+    }
     if (p === '/config/') {
-      r.writeHead(302, { Location: '/config' + u.search });
+      r.writeHead(302, { Location: (q.fromHomeAssistant ? '../config' : '/config') + u.search });
       return r.end();
     }
     if (p === '/config') p = '/config.html';
@@ -686,7 +767,7 @@ const server = http.createServer(async (q, r) => {
       t = TYPES[path.extname(f)];
     if (!t || !f.startsWith(ROOT + path.sep) || /[/\\]\./.test(p)) return json(r, { error: 'missing' }, 404);
     let d = await fs.readFile(f);
-    if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, '<html data-server');
+    if (f.endsWith('.html')) d = d.toString().replace(/<html\b/, `<html data-server="${board.pageKey}"`);
     r.writeHead(200, { 'Content-Type': t, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     r.end(q.method === 'HEAD' ? undefined : d);
   } catch (e) {
@@ -694,7 +775,8 @@ const server = http.createServer(async (q, r) => {
     else r.end();
   }
 });
-let warmInterval = null;
+let warmInterval = null,
+  goodbye = null;
 server.on('error', async (e) => {
   if (e.code === 'EADDRINUSE' && wantsOpen() && !TRIAL && (await alreadyRunning(`http://127.0.0.1:${PORT}`))) {
     console.log(`Folioscape is already running at http://localhost:${PORT}/`);
@@ -714,6 +796,18 @@ server.listen(PORT, HOST, () => {
     `Folioscape\nBoard:        http://localhost:${PORT}/\nSettings:     http://localhost:${PORT}/config${urls.map((u) => `\nFrom a phone: ${u}/config\nOn a TV:      ${u}/?tv`).join('')}\nPortfolio:    kept in ${DATA}`,
   );
   if (wantsOpen() && !TRIAL) openBrowser(`http://localhost:${PORT}/`);
+  /* not from a trial or a container: there the address would be wrong */
+  if (LAN_EXPOSED && !ADDRESS && !INGRESS_FROM && !TRIAL && process.env.FOLIOSCAPE_ANNOUNCE !== '0')
+    goodbye = announce(() => ({
+      name: 'Folioscape ' + board.id.slice(0, 4),
+      host: 'folioscape-' + board.id.slice(0, 8),
+      port: PORT,
+      /* only the best one: Home Assistant takes whichever it likes, and that could be Docker's or Tailscale's */
+      ips: lanUrls()
+        .slice(0, 1)
+        .map((x) => new URL(x).hostname),
+      txt: { id: board.id, version: VERSION },
+    }));
   refreshDay();
   warm();
   warmInterval = setInterval(warm, WARM_CHECK);
@@ -726,6 +820,7 @@ async function shutdown() {
   clearInterval(warmInterval);
   clearTimeout(soon);
   clearTimeout(dayClock);
+  await goodbye?.();
   for (const [l, cleanup] of [...listeners]) {
     cleanup();
     try {

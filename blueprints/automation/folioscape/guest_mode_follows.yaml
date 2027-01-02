@@ -1,0 +1,50 @@
+blueprint:
+  name: "Folioscape: guest mode when there are guests"
+  description: Hides the amounts while something in Home Assistant is on, such as a "guests" helper, a calendar or a TV, and shows them again afterwards. If the sensor loses its connection just as the guests leave, the amounts stay hidden until you switch guest mode off yourself.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/guest_mode_follows.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    guests:
+      name: There are guests when this is on
+      selector:
+        entity:
+          filter:
+            - domain: [input_boolean, binary_sensor, switch, schedule, calendar]
+    show_again:
+      name: Show the amounts again when it goes off
+      default: true
+      selector:
+        boolean:
+mode: restart
+triggers:
+  - trigger: state
+    entity_id: !input guests
+    to: "on"
+    id: guests
+  - trigger: state
+    entity_id: !input guests
+    from: "on"
+    to: "off"
+    id: gone
+variables:
+  show_again: !input show_again
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: guests
+        sequence:
+          - action: folioscape.guest_mode
+            data:
+              until_turned_off: true
+      - conditions:
+          - condition: trigger
+            id: gone
+          - "{{ show_again }}"
+        sequence:
+          - action: folioscape.guest_mode
+            data:
+              enabled: false

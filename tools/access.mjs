@@ -1,5 +1,6 @@
 // Who may read and change the portfolio. The machine itself always may. Others on the home network may too, until someone chooses a PIN;
-// after that they have to enter it once per device. The PIN is stored as a scrypt hash with its own salt, and a device's key only as a SHA-256.
+// after that they have to enter it once per device. A program, such as Home Assistant, sends its key in the Authorization header, and a screen
+// that cannot type a PIN gets a pass in its address that works once. The PIN is stored as a scrypt hash with its own salt, and a device's key only as a SHA-256.
 import { scrypt, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -62,7 +63,8 @@ export const isLocal = (q) =>
   !q.headers.forwarded &&
   !q.headers['x-real-ip'] &&
   /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i.test(q.headers.host || '');
-export async function createAccess(dir, { now = Date.now } = {}) {
+/* appKey: known only to the server and the program that started it (the Home Assistant app), so the two never need the PIN */
+export async function createAccess(dir, { now = Date.now, appKey = '' } = {}) {
   const file = path.join(dir, 'access.json');
   let a = await readJson(file);
   if (!a?.hash) a = null;
@@ -80,23 +82,76 @@ export async function createAccess(dir, { now = Date.now } = {}) {
     console.error(
       'access.json is damaged. Delete it in the data folder to remove the PIN; until then only this machine can see the portfolio.',
     );
-  const token = (q) => /(?:^|;\s*)board_key=([\w-]{20,80})/.exec(q.headers.cookie || '')?.[1],
+  const cookie = (q) => /(?:^|;\s*)board_key=([\w-]{20,80})/.exec(q.headers.cookie || '')?.[1],
+    bearer = (q) => /^Bearer ([\w-]{20,80})$/.exec(q.headers.authorization || '')?.[1],
+    known = (k) =>
+      !!k &&
+      ((!!appKey && digest(k) === digest(appKey)) ||
+        (!!a && ((a.devices || []).includes(digest(k)) || Object.values(a.slots || {}).includes(digest(k))))),
+    passes = new Map() /* a pass → {slot, until} */,
     save = () => writeJson(file, a),
+    /* inside Home Assistant the address is shared with everything else that runs there, so the cookie stays under our own part of it */
+    under = (q) => {
+      const p = q?.fromHomeAssistant && q.headers['x-ingress-path'];
+      return typeof p === 'string' && /^\/api\/hassio_ingress\/[\w-]+$/.test(p) ? p + '/' : '/';
+    },
+    give = (r, k) =>
+      r.setHeader('Set-Cookie', `${COOKIE}=${k}; Path=${under(r.req)}; HttpOnly; SameSite=Strict; Max-Age=${YEAR}`),
     key = (r) => {
       const k = randomBytes(32).toString('base64url');
       a.devices = [...(a.devices || []), digest(k)].slice(-30);
-      r.setHeader('Set-Cookie', `${COOKIE}=${k}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${YEAR}`);
+      give(r, k);
+    },
+    /* programs and screens have a place of their own each, so a new key replaces the old one and never pushes a phone out */
+    slot = (name) => {
+      const k = randomBytes(32).toString('base64url'),
+        all = [...Object.entries(a.slots || {}).filter(([n]) => n !== name), [name, digest(k)]];
+      /* when there are too many, an old television goes before a program does */
+      while (all.length > 30)
+        all.splice(
+          Math.max(
+            0,
+            all.findIndex(([n]) => n.startsWith('screen:')),
+          ),
+          1,
+        );
+      a.slots = Object.fromEntries(all);
+      return k;
     };
   return {
     get on() {
       return !!a || broken;
     },
-    allowed: (q) =>
-      (!a && !broken) || isLocal(q) || (!!a && !!token(q) && (a.devices || []).includes(digest(token(q)))),
+    allowed: (q) => (!a && !broken) || isLocal(q) || known(cookie(q)) || known(bearer(q)),
+    /** Other websites cannot send this header without asking the server first, so a request with a key in it cannot have been planted */
+    byKey: (q) => known(bearer(q)),
+    /** A pass for a screen that cannot type: used once, within five minutes. null when there is no PIN */
+    pass(name) {
+      if (!a) return null;
+      for (const [p, x] of passes) if (x.until < now()) passes.delete(p);
+      const p = randomBytes(24).toString('base64url');
+      passes.set(p, { name, until: now() + 3e5 });
+      return p;
+    },
+    /** Trades a pass for a cookie. false when it is unknown, used or too old */
+    redeem(p, r) {
+      const x = passes.get(p);
+      passes.delete(p);
+      if (!a || !x || x.until < now()) return Promise.resolve(false);
+      const job = queue.then(async () => {
+        if (!a) return false;
+        give(r, slot(x.name));
+        await save();
+        return true;
+      });
+      queue = job.catch(() => {});
+      return job;
+    },
     /** seconds until the next guess may be made, 0 when it may be made now */
     wait: () => Math.max(0, Math.ceil((until - now()) / 1000)),
     /** Guesses are taken one at a time. After five wrong ones there is a pause of half a minute, doubled for each wrong guess after that, up to an hour. It is the same count for all devices, for an address is easily changed */
-    unlock(pin, r) {
+    /** client: the name of a program. It gets its key in the answer instead of in a cookie */
+    unlock(pin, r, client = '') {
       const job = queue.then(async () => {
         if (!a || now() < until || typeof pin !== 'string' || pin.length > PIN_MAX) return false;
         const ok = timingSafeEqual(await derive(pin, a.salt), Buffer.from(a.hash, 'hex'));
@@ -107,9 +162,9 @@ export async function createAccess(dir, { now = Date.now } = {}) {
         }
         misses = 0;
         until = 0;
-        key(r);
+        const mine = client ? slot('app:' + client) : key(r);
         await save();
-        return true;
+        return mine || true;
       });
       queue = job.catch(() => {});
       return job;
@@ -126,6 +181,7 @@ export async function createAccess(dir, { now = Date.now } = {}) {
       a = { salt, hash: (await derive(pin, salt)).toString('hex'), devices: [] };
       misses = 0;
       until = 0;
+      passes.clear();
       key(r);
       await save();
       broken = false;
@@ -135,6 +191,8 @@ export async function createAccess(dir, { now = Date.now } = {}) {
       const job = queue.then(async () => {
         if (!a) return false;
         a.devices = [];
+        a.slots = {};
+        passes.clear();
         key(r);
         await save();
         return true;
@@ -143,6 +201,7 @@ export async function createAccess(dir, { now = Date.now } = {}) {
       return job;
     },
     forget() {
+      passes.clear();
       a = null;
       broken = false;
     },

@@ -1,0 +1,84 @@
+name: Home Assistant
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+  integration:
+    name: Integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      # The second line: the versions Home Assistant itself was released with.
+      - run: |
+          pip install --quiet pytest-homeassistant-custom-component
+          pip install --quiet --upgrade --constraint "$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')" habluetooth bluetooth-adapters bluetooth-auto-recovery bleak-retry-connector
+      - run: python -m pytest test/home-assistant -c test/home-assistant/pytest.ini -q
+  app:
+    name: App, in Home Assistant ${{ matrix.version }}${{ matrix.pin && ' with a PIN' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: stable
+          - version: stable
+            pin: 4711-x
+          - version: '2026.11'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker build --quiet --tag folioscape .
+      - name: Start Folioscape
+        run: |
+          node test/home-assistant/seed.mjs "$RUNNER_TEMP/board"
+          cp test/fake-yahoo.mjs "$RUNNER_TEMP/board/"
+          docker run --detach --name board --publish 8787:8787 --volume "$RUNNER_TEMP/board:/data" \
+            --env FAKE=/data/fake.json --env FAKE_NOW=2027-01-20T17:00:00Z \
+            folioscape node --import /data/fake-yahoo.mjs tools/home-assistant-app.mjs
+          timeout 30 sh -c 'until curl -fs http://127.0.0.1:8787/api/health; do sleep 1; done'
+      - if: matrix.pin
+        run: |
+          curl -fsS -X PUT http://127.0.0.1:8787/api/pin -H 'Origin: http://127.0.0.1:8787' \
+            -H 'Content-Type: application/json' --data '{"pin":"${{ matrix.pin }}"}'
+      - name: Start Home Assistant
+        run: |
+          mkdir -p "$RUNNER_TEMP/ha"
+          cp -r custom_components blueprints "$RUNNER_TEMP/ha/"
+          docker run --detach --name ha --network host --volume "$RUNNER_TEMP/ha:/config" \
+            ghcr.io/home-assistant/home-assistant:${{ matrix.version }}
+      - run: node test/home-assistant/live.mjs
+        env:
+          PIN: ${{ matrix.pin }}
+      - if: always()
+        run: |
+          docker logs board
+          docker logs ha 2>&1 | grep -iE 'folioscape|error|warn' | grep -v 'custom integration folioscape which has not been tested' | tail -60
+          ! docker logs ha 2>&1 | grep -iE '(error|warning).*folioscape' | grep -v 'has not been tested by Home Assistant'

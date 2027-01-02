@@ -109,6 +109,14 @@ Open the settings page on your phone and add it to the home screen. It shows the
 
 <img src="docs/images/phone.webp" width="100%" alt="Three phone screens: the portfolio with today's result, a list of what is on the wall right now, and the controls for the room">
 
+### It lives in Home Assistant
+
+Let a presence sensor wake the screen when you walk in. Hide the amounts when there are guests. Put the landscape on the TV when the market opens, or let a lamp take the light of the day. The server can run on your Home Assistant computer, too.
+
+[![Open Folioscape in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MChrisen&repository=folioscape&category=integration) [![Add the Folioscape app to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMChrisen%2Ffolioscape)
+
+The [Home Assistant guide](docs/home-assistant.md) has six ready-made automations.
+
 ### Set up from your phone or computer
 
 Drop in the file from your broker or type the trades yourself. If the format is new to Folioscape, it guesses the columns, shows you how it reads them and remembers your answer.
@@ -149,6 +157,8 @@ When you are ready for your own, open `http://localhost:8787/config.html`, add y
 
 **On a computer or TV:** You do not need a Raspberry Pi — Folioscape runs on any Mac, Windows PC, Smart TV or Apple TV. See the [PC & TV guide](docs/tv.md).
 
+**With Home Assistant:** Install Folioscape as an app on the computer Home Assistant already runs on. See the [Home Assistant guide](docs/home-assistant.md).
+
 **On the wall:** Folioscape is also set up for a Raspberry Pi 5 and a 1920 × 1080 screen. The [Raspberry Pi guide](docs/raspberry-pi.md) starts it with the machine and opens it in full screen. It has not been tried on a Pi yet, so tell us how it goes.
 
 ## Which brokers?
@@ -166,7 +176,7 @@ There is also an empty template to fill in.
 - Your portfolio is stored in `~/.folioscape` on your own machine, outside the project folder.
 - To find prices, industries and company names, the server sends ticker symbols, names, search words and ISIN codes to Yahoo Finance, Wikidata and Wikimedia Commons. It never sends amounts, share counts, trades or account numbers.
 - The page loads nothing from other sites.
-- **Without a PIN, anyone on your network can see and change the portfolio.** The server is meant for a home network and must not be exposed to the internet.
+- **Without a PIN, anyone on your network can see and change the portfolio.** The server is meant for a home network, where it announces itself so Home Assistant can find it, and must not be exposed to the internet.
 
 ## Good to know
 
@@ -180,6 +190,7 @@ There is also an empty template to fill in.
 - **[Guide](docs/guide.md):** read the board, add a portfolio, all settings, guest mode
 - **[PC & TV](docs/tv.md):** run on a Mac, Windows PC, Smart TV or Apple TV without a Raspberry Pi
 - **[Raspberry Pi](docs/raspberry-pi.md):** from an empty Pi to a board on the wall
+- **[Home Assistant](docs/home-assistant.md):** control the board, run it on your Home Assistant computer, cast it to a TV
 - **[Development](docs/development.md):** make a theme, server options, how the code is organised, tests
 
 Ideas, bug reports and new themes are welcome. Please keep real trades, account numbers and broker exports out of issues and pull requests.

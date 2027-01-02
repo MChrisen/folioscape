@@ -170,7 +170,8 @@ describe('prices on a real server', { concurrency: 4 }, () => {
       async ({ save, get, until, day }) => {
         await save(['AAA'], ['OLD']);
         await until(day('AAA'));
-        assert.ok((await get('/api/portfolio')).prices.OLD.k.length);
+        /* the clock is fast, so the server only waits 25 ms for it */
+        await until(async () => (await get('/api/portfolio')).prices.OLD?.k.length);
         assert.equal(await day('OLD')(), undefined);
       },
       { portfolio: ['AAA'] },
