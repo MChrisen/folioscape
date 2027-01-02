@@ -111,7 +111,7 @@ function screenSwitches(screens) {
     list = screens.screens || [];
   return `<ul class="toggle-list" aria-label="${t('room.screens')}">${
     list.length
-      ? list.map((s) => line(s.id, s.name, s.on, !s.connected)).join('')
+      ? list.map((s) => line(s.id, t('room.named', { name: s.name }), s.on, !s.connected)).join('')
       : line('', t('room.screen'), screens.on, false)
   }</ul>`;
 }
