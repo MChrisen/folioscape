@@ -9,6 +9,7 @@ import * as memory from '../js/memory.js';
 import { reportsOn } from '../js/reports.js';
 import { times, tradeDate, tradingDay, nextDay } from '../js/time.js';
 import { marketOfSymbol } from '../js/markets.js';
+const PATIENCE = 3 * 60e3;
 export const WEATHER = ['waterspout', 'thunder', 'rain', 'grey', 'mist', 'bright', 'green', 'bloom'];
 /** The weather in one word, by the same fixed scale as on the board, see docs/guide.md */
 export const weatherOf = (pct) =>
@@ -57,7 +58,8 @@ const round = (x, n = 2) => (Number.isFinite(x) ? Math.round(x * 10 ** n) / 10 *
 /** sources: portfolio(), stocks(state) → the price files that are here, day() → today's prices, earnings() → {symbol: {date, when, estimate}}, base(), zone(), clock(), exchange() */
 export function createHome({ portfolio, stocks, day, earnings, base, zone, clock, exchange }) {
   /* the trades and the long history only change when someone saves or a new close comes, so the heavy part is kept */
-  let kept = null;
+  let kept = null,
+    waiting = 0;
   async function calculated(state, today) {
     const prices = await stocks(state),
       key = JSON.stringify([
@@ -76,7 +78,7 @@ export function createHome({ portfolio, stocks, day, earnings, base, zone, clock
     } catch {
       past = { daily: false, points: [] };
     }
-    return (kept = { key, market, R, past, lines: linesOf(state, market) });
+    return (kept = { key, market, R, past, lines: linesOf(state, market), here: new Set(Object.keys(prices)) });
   }
   return async function home({ amounts = false } = {}) {
     const now = clock(),
@@ -84,8 +86,14 @@ export function createHome({ portfolio, stocks, day, earnings, base, zone, clock
       market = marketAt(now, exchange()),
       state = await portfolio();
     if (!hasTrades(state)) return { ready: false, market, currency: base() };
-    const c = await calculated(state, today),
-      d = day(),
+    const c = await calculated(state, today);
+    /* a new portfolio gets its prices one after another. Until they are all here the numbers are wrong, and Home Assistant never forgets a number.
+       A stock that has no price anywhere must not hold up the rest for long */
+    if (c.R.now.some((x) => x.sym && !c.here.has(x.sym))) {
+      waiting ||= now;
+      if (now - waiting < PATIENCE) return { ready: false, market, currency: base() };
+    } else waiting = 0;
+    const d = day(),
       yahoo = earnings(),
       S = computeLiveSummary({
         R: c.R,

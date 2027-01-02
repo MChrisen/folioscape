@@ -138,11 +138,11 @@ async def test_reconfigure(hass: HomeAssistant, board: Board) -> None:
     entry = await set_up(hass, board)
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "http://localhost:1/", "port": board.port}
+        result["flow_id"], {"host": f"http://{board.host}:1/", "port": board.port}
     )
     await hass.async_block_till_done()
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data["host"] == "localhost"
+    assert entry.data["host"] == board.host
 
 
 async def test_casting(hass: HomeAssistant, board: Board) -> None:
@@ -175,7 +175,7 @@ async def test_casting(hass: HomeAssistant, board: Board) -> None:
             {"entity_id": player("androidtv"), "screen": "Den; reboot"},
             blocking=True,
         )
-        assert adb[0].data["command"].endswith("&screen=Den;+reboot'")
+        assert adb[0].data["command"].endswith("&screen=Den%3B+reboot'")
         with patch(
             "custom_components.folioscape.casting._chromecast", return_value=True
         ) as chromecast:
@@ -199,7 +199,7 @@ async def test_casting(hass: HomeAssistant, board: Board) -> None:
 async def test_a_sold_stock_goes_away(hass: HomeAssistant, board: Board) -> None:
     """Nothing is left behind when a stock is sold or hidden, and amounts go when they are turned off."""
     entry = await set_up(hass, board, amounts=True)
-    assert hass.states.get("sensor.folioscape_total_value").state == "2100.0"
+    assert hass.states.get("sensor.folioscape_total_value").state == "14700"
     state = board.ask("portfolio")["state"]
     board.ask("portfolio", "PUT", {**state, "hidden": {"SYM:CCC": True}})
     await entry.runtime_data.async_refresh()
@@ -208,7 +208,7 @@ async def test_a_sold_stock_goes_away(hass: HomeAssistant, board: Board) -> None
     board.ask("portfolio", "PUT", state)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.folioscape_ccc").state == "20.0"
+    assert hass.states.get("sensor.folioscape_ccc").state == "20"
     hass.config_entries.async_update_entry(entry, options={"amounts": False})
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()

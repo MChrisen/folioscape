@@ -141,7 +141,13 @@ systemctl --user daemon-reload
 echo 'systemctl --user --no-block start folioscape-screen-helper.service' >> ~/.config/labwc/autostart
 ```
 
-Use the same name and server address as the kiosk. With a PIN, start it once by hand so it can get a key of its own: `FOLIOSCAPE_PIN=… node tools/screen-helper.mjs`, and stop it again with Ctrl+C.
+If the server runs somewhere else, or the screen is not called `Wall`, set the same two `Environment=` lines as for the kiosk with `systemctl --user edit folioscape-screen-helper.service`. With a PIN, run the helper once by hand so it can get a key of its own, and stop it with Ctrl+C:
+
+```bash
+FOLIOSCAPE_PIN=… node tools/screen-helper.mjs --server http://192.168.1.10:8787 --screen Wall
+```
+
+Then reboot once. The helper has not been tried on a real Pi yet, so [tell us](https://github.com/MChrisen/folioscape/issues) how it goes.
 
 **At fixed times.** Choose one of the two, otherwise they work against each other. [`docs/pi/folioscape-screen.sh`](pi/folioscape-screen.sh) needs nothing but `cron`. It can power the display down completely at night and dim its hardware backlight in the evening:
 

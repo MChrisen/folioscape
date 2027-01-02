@@ -15,15 +15,16 @@ export const isOn = () => state.on;
 /* a board that is restarted in the night must not light up the room before the server has answered */
 const remember = () => {
     try {
-      if (state.on) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, '1');
+      if (sheetAt(state)) localStorage.setItem(KEY, JSON.stringify({ on: state.on, brightness: state.brightness }));
+      else localStorage.removeItem(KEY);
     } catch {}
   },
-  wasOff = () => {
+  before = () => {
     try {
-      return localStorage.getItem(KEY) === '1';
+      const s = JSON.parse(localStorage.getItem(KEY));
+      return typeof s?.on === 'boolean' && sheetAt(s) ? s : null;
     } catch {
-      return false;
+      return null;
     }
   };
 /** onSleep and onWake: when drawing may stop, and when it must start again */
@@ -66,8 +67,9 @@ export function setup({ onSleep, onWake }) {
     },
     true,
   );
-  if (wasOff()) {
-    state.on = false;
+  const last = before();
+  if (last) {
+    state = { ...state, ...last };
     show();
     sheet.style.transition = 'none';
     void sheet.offsetWidth;
