@@ -113,7 +113,7 @@ Open the settings page on your phone and add it to the home screen. It shows the
 
 Let a presence sensor wake the screen when you walk in. Hide the amounts when there are guests. Put the landscape on the TV when the market opens, or let a lamp take the light of the day. The server can run on your Home Assistant computer, too.
 
-[![Open Folioscape in the Home Assistant Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MChrisen&repository=folioscape&category=integration) [![Add the Folioscape app to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMChrisen%2Ffolioscape)
+[![Open Folioscape in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MChrisen&repository=folioscape&category=integration) [![Add the Folioscape app to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FMChrisen%2Ffolioscape)
 
 The [Home Assistant guide](docs/home-assistant.md) has six ready-made automations.
 
