@@ -25,7 +25,7 @@ Your portfolio is part of Home Assistant's own backups.
 
 ## Add the integration
 
-[![Open Folioscape in the Home Assistant Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MChrisen&repository=folioscape&category=integration)
+[![Open Folioscape in the Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MChrisen&repository=folioscape&category=integration)
 
 1. Press the button and download **Folioscape**. Home Assistant may warn that it comes from the community and not from them. Restart Home Assistant afterwards.
 2. Folioscape is now under **Settings > Devices & services** as discovered. Press **Add**. If it is not there, press **Add integration**, choose **Folioscape** and type the address you open the board on.
