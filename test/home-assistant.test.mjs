@@ -15,6 +15,7 @@ import { weatherOf, marketAt } from '../tools/home.mjs';
 import { createAccess } from '../tools/access.mjs';
 import { trade } from './helpers.mjs';
 import { sheetAt } from '../js/screen-power.js';
+import { addressOf } from '../tools/home-assistant-app.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url)),
   wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   read = async (f) => fs.readFile(path.join(ROOT, f), 'utf8');
@@ -430,4 +431,99 @@ test('inside Home Assistant the address is Home Assistant’s own, but only from
   assert.equal(await ask({ Host: 'home.example.com' }), 403);
   assert.equal(await ask({ Host: 'home.example.com', 'X-Forwarded-Prefix': '/api/hassio_ingress/abc' }), 200);
   assert.equal(await ask({ Host: 'home.example.com', 'X-Ingress-Path': '/x', 'Sec-Fetch-Site': 'cross-site' }), 403);
+});
+
+/* ---- as an app on the computer Home Assistant runs on ---- */
+test('the app finds the address the house knows it by', () => {
+  const net = {
+    interfaces: [
+      { primary: false, ipv4: { address: ['10.0.0.5/24'] } },
+      { primary: true, ipv4: { address: ['192.168.1.10/24'] } },
+    ],
+  };
+  assert.equal(addressOf({ self: { network: { '8787/tcp': 8787 } }, net }), 'http://192.168.1.10:8787');
+  assert.equal(addressOf({ self: { network: { '8787/tcp': 9000 } }, net }), 'http://192.168.1.10:9000');
+  assert.equal(addressOf({ self: { network: { '8787/tcp': null } }, net }), '', 'the port is closed');
+  assert.equal(
+    addressOf({ self: null, net: null, info: { hostname: 'homeassistant' } }),
+    'http://homeassistant.local:8787',
+  );
+  assert.equal(addressOf({}), '');
+});
+test('the app starts the server and tells Home Assistant where it is, with a key that works', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'app-')),
+    asked = [];
+  const supervisor = http.createServer(async (q, r) => {
+    let text = '';
+    for await (const b of q) text += b;
+    asked.push([q.method, q.url, q.headers.authorization, text && JSON.parse(text)]);
+    const data = {
+      '/addons/self/info': { hostname: 'a1-folioscape', network: { '8787/tcp': 8787 } },
+      '/network/info': { interfaces: [{ primary: true, ipv4: { address: ['192.168.1.10/24'] } }] },
+    }[q.url];
+    r.end(JSON.stringify({ result: 'ok', data: data || {} }));
+  });
+  await new Promise((r) => supervisor.listen(0, '127.0.0.1', r));
+  const own = await new Promise((r) => {
+      const s = net.createServer().listen(0, '127.0.0.1', () => {
+        const p = s.address().port;
+        s.close(() => r(p));
+      });
+    }),
+    app = spawn(process.execPath, [path.join(ROOT, 'tools/home-assistant-app.mjs')], {
+      env: {
+        ...process.env,
+        PORT: own,
+        HOST: '127.0.0.1',
+        FOLIOSCAPE_DATA: home,
+        FOLIOSCAPE_SUPERVISOR: 'http://127.0.0.1:' + supervisor.address().port,
+        SUPERVISOR_TOKEN: 'invented',
+      },
+      stdio: 'ignore',
+    });
+  try {
+    for (let i = 0; i < 100 && !asked.some((a) => a[1] === '/discovery'); i++) await wait(50);
+    const [, , token, told] = asked.find((a) => a[1] === '/discovery');
+    assert.equal(token, 'Bearer invented');
+    assert.equal(told.service, 'folioscape');
+    assert.equal(told.config.host, 'a1-folioscape');
+    assert.equal(told.config.port, own);
+    const there = `http://127.0.0.1:${own}`,
+      from = { 'X-Forwarded-For': '172.30.32.1' };
+    await fetch(there + '/api/pin', {
+      method: 'PUT',
+      headers: { Origin: there, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: '4711-x' }),
+    });
+    assert.equal((await fetch(there + '/api/home', { headers: from })).status, 401);
+    const r = await fetch(there + '/api/home', {
+      headers: { ...from, Authorization: 'Bearer ' + told.config.key },
+    });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).address, 'http://192.168.1.10:8787');
+    assert.equal((await fs.stat(path.join(home, 'app.key'))).mode & 0o77, 0, 'nobody else may read the key');
+  } finally {
+    app.kill();
+    await new Promise((r) => app.once('exit', r));
+    supervisor.close();
+    await fs.rm(home, { recursive: true, force: true });
+  }
+});
+test('the versions agree, and both languages say the same things', async () => {
+  const version = JSON.parse(await read('package.json')).version,
+    there = 'custom_components/folioscape/';
+  assert.equal(JSON.parse(await read(there + 'manifest.json')).version, version);
+  assert.match(await read('home-assistant/folioscape/config.yaml'), new RegExp(`^version: "${version}"$`, 'm'));
+  assert.ok((await read('home-assistant/folioscape/CHANGELOG.md')).includes('## ' + version));
+  const keys = (o, p = '') =>
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? keys(v, p + k + '.') : [p + k])),
+    [en, da] = await Promise.all(
+      ['en', 'da'].map(async (l) => JSON.parse(await read(`${there}translations/${l}.json`))),
+    );
+  assert.deepEqual(keys(da), keys(en));
+  /* every entity has an icon or a device class of its own, and every icon belongs to something */
+  const { entity } = JSON.parse(await read(there + 'icons.json'));
+  for (const [kind, list] of Object.entries(entity))
+    for (const k of Object.keys(list))
+      assert.ok(en.entity[kind]?.[k] || ['stock', 'screen_power'].includes(k), `${kind}.${k} has an icon but no name`);
 });

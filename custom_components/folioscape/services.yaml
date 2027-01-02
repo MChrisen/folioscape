@@ -1,0 +1,77 @@
+guest_mode:
+  fields:
+    enabled:
+      default: true
+      selector:
+        boolean:
+    duration:
+      example: "02:00:00"
+      selector:
+        duration:
+    until_turned_off:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      advanced: true
+      selector:
+        config_entry:
+          integration: folioscape
+
+show_weekend:
+  fields:
+    minutes:
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: min
+    config_entry_id:
+      advanced: true
+      selector:
+        config_entry:
+          integration: folioscape
+
+cast:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: media_player
+              integration: cast
+            - domain: media_player
+              integration: fully_kiosk
+            - domain: media_player
+              integration: webostv
+            - domain: media_player
+              integration: androidtv_remote
+            - domain: media_player
+              integration: androidtv
+    screen:
+      example: Kitchen
+      selector:
+        text:
+    guest:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      advanced: true
+      selector:
+        config_entry:
+          integration: folioscape
+
+stop_cast:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: media_player
+              integration: cast

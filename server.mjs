@@ -36,7 +36,10 @@ import {
   rateLimitUntil,
 } from './tools/day.mjs';
 import { nextDay, times, useMarket } from './js/time.js';
-import { resolveMarket, marketOfSymbol } from './js/markets.js';
+import { resolveMarket, marketOfSymbol, MARKET_CHOICES } from './js/markets.js';
+import { BASES } from './js/currency.js';
+import { LANGUAGES } from './js/i18n.js';
+import { FLAGS } from './js/flags.js';
 import { createBoard, ACTIVE_TTL, ttlFor, isFresh } from './tools/board-api.mjs';
 import { createDayHistory } from './tools/day-history.mjs';
 import { createReported } from './tools/reported.mjs';
@@ -58,7 +61,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url)),
   /* in a container only the machine outside knows its own address */
   ADDRESS = process.env.FOLIOSCAPE_ADDRESS || '',
   INGRESS_FROM = process.env.FOLIOSCAPE_INGRESS_FROM || '',
-  lanUrls = () => (ADDRESS ? [ADDRESS] : LAN_EXPOSED ? pickLanUrls(os.networkInterfaces(), PORT) : []),
+  lanUrls = () => (ADDRESS ? [ADDRESS] : LAN_EXPOSED && !INGRESS_FROM ? pickLanUrls(os.networkInterfaces(), PORT) : []),
   DATA = path.resolve(
     (process.env.FOLIOSCAPE_DATA || path.join(os.homedir(), '.folioscape')).replace(/^~(?=\/)/, os.homedir()),
   );
@@ -602,6 +605,7 @@ async function homeAnswer(amounts) {
     dimTonight: board.dimTonight(),
     screens: board.screens.state(),
     settings: board.settings(),
+    choices: { language: Object.keys(LANGUAGES), base: BASES, market: MARKET_CHOICES, flag: Object.keys(FLAGS) },
     health: s,
     ...h,
   };
@@ -790,7 +794,7 @@ server.listen(PORT, HOST, () => {
   );
   if (wantsOpen() && !TRIAL) openBrowser(`http://localhost:${PORT}/`);
   /* not from a trial or a container: there the address would be wrong */
-  if (LAN_EXPOSED && !ADDRESS && !TRIAL && process.env.FOLIOSCAPE_ANNOUNCE !== '0')
+  if (LAN_EXPOSED && !ADDRESS && !INGRESS_FROM && !TRIAL && process.env.FOLIOSCAPE_ANNOUNCE !== '0')
     goodbye = announce(() => ({
       name: 'Folioscape ' + board.id.slice(0, 4),
       host: 'folioscape-' + board.id.slice(0, 8),
