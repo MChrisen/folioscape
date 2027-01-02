@@ -98,8 +98,8 @@ const all = await ha('/api/states'),
 console.log(mine.map((s) => `  ${s.entity_id} = ${s.state}`).join('\n'));
 assert.equal(of('sensor.folioscape_weather_in_the_landscape').state, 'bright');
 assert.equal(of('binary_sensor.folioscape_market').state, 'on');
-assert.equal(of('sensor.folioscape_best_today').state, 'CCC Inc');
-assert.equal(of('sensor.folioscape_aaa_inc').state, '6.0');
+assert.equal(of('sensor.folioscape_best_today').state, 'CCC');
+assert.equal(of('sensor.folioscape_aaa').state, '6');
 assert.equal(of('sensor.folioscape_next_earnings').state, '2027-02-04');
 assert.equal(of('binary_sensor.folioscape_visit').state, 'on');
 assert.ok(
@@ -164,8 +164,80 @@ step('the settings');
 const events = await ha(
   '/api/calendars/calendar.folioscape_earnings?start=2027-02-01T00:00:00Z&end=2027-02-28T00:00:00Z',
 );
-assert.equal(events[0].summary, 'BBB Inc');
+assert.equal(events[0].summary, 'BBB');
 step('the earnings calendar');
+
+/* ---- the ready-made automations ---- */
+const ws = new WebSocket(HA.replace('http', 'ws') + '/api/websocket'),
+  answers = new Map();
+await new Promise((ok, no) => {
+  ws.onmessage = (m) => {
+    const o = JSON.parse(m.data);
+    if (o.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: token }));
+    else if (o.type === 'auth_ok') ok();
+    else if (o.type === 'auth_invalid') no(new Error('auth'));
+    else answers.get(o.id)?.(o);
+  };
+  ws.onerror = no;
+});
+const blueprints = (
+  await new Promise((ok) => {
+    answers.set(1, ok);
+    ws.send(JSON.stringify({ id: 1, type: 'blueprint/list', domain: 'automation' }));
+  })
+).result;
+ws.close();
+const ours = Object.entries(blueprints).filter(([k]) => k.startsWith('folioscape/'));
+assert.equal(ours.length, 6);
+for (const [k, b] of ours) assert.ok(b.metadata, `${k}: ${b.error}`);
+const sense = (on) =>
+    ha('/api/states/binary_sensor.sofa', { method: 'POST', body: { state: on ? 'on' : 'off', attributes: {} } }),
+  guests = (on) =>
+    ha('/api/states/input_boolean.guests', { method: 'POST', body: { state: on ? 'on' : 'off', attributes: {} } }),
+  tv = (s) => ha('/api/states/media_player.tv', { method: 'POST', body: { state: s, attributes: {} } });
+await Promise.all([sense(true), guests(false), tv('playing')]);
+const calendarOf = { earnings: 'calendar.folioscape_earnings', then_do: [{ action: 'homeassistant.check_config' }] },
+  inputs = {
+    screen_follows_presence: {
+      presence: ['binary_sensor.sofa'],
+      screen: 'switch.folioscape_kitchen',
+      wait: { seconds: 1 },
+    },
+    guest_mode_follows: { guests: 'input_boolean.guests' },
+    earnings_reminder: calendarOf,
+    tell_me: {
+      moment: 'event.folioscape_moment',
+      then_do: [{ action: 'homeassistant.check_config' }],
+    },
+    show_on_a_screen: {
+      when: [{ trigger: 'time', at: '15:30:00' }],
+      player: 'media_player.tv',
+    },
+    lamp_follows_the_day: {
+      weather: 'sensor.folioscape_weather_in_the_landscape',
+      market: 'binary_sensor.folioscape_market',
+      lamp: { entity_id: 'light.nobody' },
+    },
+  };
+for (const [name, input] of Object.entries(inputs))
+  await ha('/api/config/automation/config/' + name, {
+    method: 'POST',
+    body: { alias: 'Test ' + name, use_blueprint: { path: `folioscape/${name}.yaml`, input } },
+  });
+for (const name of Object.keys(inputs))
+  await until(name + ' is a working automation', async () => {
+    const s = await state('automation.test_' + name);
+    return s.state === 'on' || assert.fail(`${name} is ${s.state}`);
+  });
+await sense(false);
+await until('nobody is there', async () => (await state('switch.folioscape_kitchen')).state === 'off');
+await sense(true);
+await until('somebody is back', async () => (await state('switch.folioscape_kitchen')).state === 'on');
+await guests(true);
+await until('guest mode follows', async () => (await state('switch.folioscape_guest_mode')).state === 'on');
+await guests(false);
+await until('and ends', async () => (await state('switch.folioscape_guest_mode')).state === 'off');
+step('six ready-made automations, and presence and guests work');
 
 /* ---- what cannot be done is said clearly ---- */
 await assert.rejects(act('folioscape', 'cast', { entity_id: 'media_player.nobody' }));

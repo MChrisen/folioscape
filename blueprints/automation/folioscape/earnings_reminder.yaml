@@ -1,0 +1,42 @@
+blueprint:
+  name: "Folioscape: a reminder before earnings"
+  description: >-
+    Do something some hours before the day a stock reports. {{ trigger.calendar_event.summary }} is the name of the stock.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/earnings_reminder.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    earnings:
+      name: Earnings calendar
+      selector:
+        entity:
+          filter:
+            - domain: calendar
+              integration: folioscape
+    before:
+      name: How long before midnight
+      description: Four hours is 20:00 the evening before.
+      default: "-04:00:00"
+      selector:
+        select:
+          options:
+            - label: 20:00 the evening before
+              value: "-04:00:00"
+            - label: 08:00 the day before
+              value: "-16:00:00"
+            - label: 08:00 on the day
+              value: "08:00:00"
+    then_do:
+      name: Do this
+      selector:
+        action:
+mode: queued
+triggers:
+  - trigger: calendar
+    entity_id: !input earnings
+    event: start
+    offset: !input before
+actions:
+  - sequence: !input then_do

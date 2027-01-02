@@ -1,0 +1,55 @@
+blueprint:
+  name: "Folioscape: when something happens"
+  description: >-
+    Do something when the market opens or closes, a stock comes to visit, earnings are out, a record is set, or the meadow is in bloom.
+    Use {{ trigger.to_state.attributes.stock }} and {{ trigger.to_state.attributes.percent }} in your message.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/tell_me.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    moment:
+      name: Moment
+      selector:
+        entity:
+          filter:
+            - domain: event
+              integration: folioscape
+    which:
+      name: Which ones
+      default: [visit, earnings_out, record]
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: The market opens
+              value: market_open
+            - label: The market closes
+              value: market_close
+            - label: A stock comes to visit, up at least 5%
+              value: visit
+            - label: Earnings are out
+              value: earnings_out
+            - label: A new record
+              value: record
+            - label: In bloom, the portfolio is up 5%
+              value: bloom
+            - label: Thunder, the portfolio is down 3.5%
+              value: thunder
+    then_do:
+      name: Do this
+      selector:
+        action:
+mode: queued
+variables:
+  which: !input which
+triggers:
+  - trigger: state
+    entity_id: !input moment
+    not_from: unavailable
+    not_to: [unavailable, unknown]
+conditions:
+  - "{{ trigger.to_state.attributes.event_type in which }}"
+actions:
+  - sequence: !input then_do

@@ -42,7 +42,6 @@ import {
   phoneConfigUrl,
   phoneQrSheet,
 } from './config/preferences.js';
-import * as memory from './memory.js';
 import { computeLiveSummary, nextMilestone, parseEarning, encodeEarning } from './live-summary.js';
 export { computeLiveSummary, nextMilestone, parseEarning, encodeEarning };
 const short = (d) => day(d, 'short'),
@@ -116,6 +115,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
     health = null,
     dayData = null,
     dimTonight = null,
+    screens = null,
     live = null,
     roomNote = null,
     roomBusy = false,
@@ -676,6 +676,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
         (R?.now || []).map((x) => [x.sym, x.value]),
       ),
       dimTonight,
+      screens,
       roomBusy,
       backupDue: hasTrades(draft) && isBackupDue(settings.get().lastBackup),
       systemOpen: opened.has('system'),
@@ -1530,6 +1531,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       show();
       return;
     }
+    if ('screen' in (x.target.dataset || {})) {
+      switchScreen(x.target.dataset.screen, x.target.checked);
+      return;
+    }
     if (x.target.dataset?.pref || x.target.dataset?.dim) {
       prefError = await choose(x.target);
       show();
@@ -1712,6 +1717,29 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       /* api/day is optional while offline */
     }
   }
+  async function fetchScreens() {
+    if (!store.SERVER) return;
+    try {
+      const now = await request('api/screens');
+      if (!Array.isArray(now?.screens) || JSON.stringify(now) === JSON.stringify(screens)) return;
+      screens = now;
+      if (phase === 'ready') refreshGround();
+    } catch {
+      /* an older server has no screens to switch */
+    }
+  }
+  /* false when it did not work, and then the switch goes back by itself */
+  async function switchScreen(id, on) {
+    roomNote = null;
+    try {
+      screens = await request('api/screens', { method: 'PUT', body: { ...(id ? { id } : {}), on } });
+    } catch (x) {
+      if (x.reason === 'locked') return lock();
+      roomNote = { text: reason(x), error: true };
+      announce(roomNote.text);
+    }
+    refreshGround();
+  }
   async function load() {
     phase = 'loading';
     show();
@@ -1724,6 +1752,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       if (store.SERVER) {
         fetchHealth();
         fetchDay();
+        fetchScreens();
       }
     } catch (x) {
       phase = x.reason === 'locked' ? 'locked' : 'offline';
@@ -1750,7 +1779,10 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
   await load();
   /* the numbers of the day keep up for as long as somebody is looking */
   const look = () => {
-    if (!document.hidden && !resting && root.isConnected && phase === 'ready') fetchDay();
+    if (!document.hidden && !resting && root.isConnected && phase === 'ready') {
+      fetchDay();
+      fetchScreens();
+    }
   };
   setInterval(look, 6e4).unref?.();
   document.addEventListener('visibilitychange', look);
@@ -1762,6 +1794,7 @@ export async function settingsPage(root, { layer = false, close = () => {} } = {
       if (store.SERVER && phase === 'ready') {
         fetchDay();
         fetchHealth();
+        fetchScreens();
       }
       arrange();
       if (!manClock && M && !calm) manClock = setInterval(manDraw, 110);

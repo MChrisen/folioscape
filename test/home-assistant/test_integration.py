@@ -5,6 +5,7 @@ from __future__ import annotations
 from ipaddress import ip_address
 from unittest.mock import AsyncMock, patch
 
+from folioscape_server import Board
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -21,8 +22,6 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-
-from .conftest import Board
 
 
 def found(board: Board, name: str) -> ZeroconfServiceInfo:
@@ -205,11 +204,11 @@ async def test_a_sold_stock_goes_away(hass: HomeAssistant, board: Board) -> None
     board.ask("portfolio", "PUT", {**state, "hidden": {"SYM:CCC": True}})
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.folioscape_ccc_inc") is None
+    assert hass.states.get("sensor.folioscape_ccc") is None
     board.ask("portfolio", "PUT", state)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.folioscape_ccc_inc").state == "20.0"
+    assert hass.states.get("sensor.folioscape_ccc").state == "20.0"
     hass.config_entries.async_update_entry(entry, options={"amounts": False})
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()

@@ -1,0 +1,70 @@
+blueprint:
+  name: "Folioscape: the screen follows a presence sensor"
+  description: The screen is on while somebody is in the room, and off a little while after everybody has left.
+  domain: automation
+  source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/screen_follows_presence.yaml
+  author: MChrisen
+  homeassistant:
+    min_version: 2026.11.0
+  input:
+    presence:
+      name: Presence
+      description: One or more presence or motion sensors. One of them is enough to keep the screen on.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: binary_sensor
+    screen:
+      name: Screen
+      description: The switch of the screen, or "Screens" for all of them.
+      selector:
+        entity:
+          filter:
+            - domain: switch
+              integration: folioscape
+    wait:
+      name: How long after everybody has left
+      default:
+        minutes: 5
+      selector:
+        duration:
+    allowed:
+      name: Only switch on when
+      description: Optional. For example only in the daytime, or only when a TV is off.
+      default: []
+      selector:
+        condition:
+mode: restart
+max_exceeded: silent
+variables:
+  sensors: !input presence
+triggers:
+  - trigger: state
+    entity_id: !input presence
+    to: "on"
+    id: present
+  - trigger: state
+    entity_id: !input presence
+    to: "off"
+    id: left
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: present
+          - condition: and
+            conditions: !input allowed
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: !input screen
+      - conditions:
+          - condition: trigger
+            id: left
+          - "{{ sensors | select('is_state', 'on') | list | count == 0 }}"
+        sequence:
+          - delay: !input wait
+          - action: switch.turn_off
+            target:
+              entity_id: !input screen
