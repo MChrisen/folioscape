@@ -53,15 +53,18 @@ class Folioscape:
         return headers
 
     async def request(
-        self, method: str, path: str, body: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        query: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Ask for something and return the answer."""
         try:
             async with self._session.request(
                 method,
-                self.url / "api" / path
-                if "?" not in path
-                else URL(f"{self.url}api/{path}"),
+                self.url / "api" / path,
+                params=query,
                 json=body,
                 headers=self._headers(),
                 timeout=aiohttp.ClientTimeout(total=15),
@@ -94,7 +97,9 @@ class Folioscape:
 
     async def home(self, amounts: bool) -> dict[str, Any]:
         """Return everything at once."""
-        return await self.request("GET", "home?amounts=1" if amounts else "home")
+        return await self.request(
+            "GET", "home", query={"amounts": "1"} if amounts else None
+        )
 
     async def settings(self, **changes: Any) -> None:
         """Change some of the settings. None means automatic."""

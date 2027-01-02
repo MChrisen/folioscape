@@ -352,6 +352,7 @@ export default {
   'room.title': 'Room controls',
   'room.screens': 'Screens',
   'room.screen': 'The screen is on',
+  'room.named': '{name} is on',
   'room.away': 'not open right now',
   'room.dimTonight': 'Dim tonight',
   'room.dimTonightOn': 'Dimmed tonight',

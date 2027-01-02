@@ -29,7 +29,7 @@ def settings_page(
     """Return where the settings are. The app's own address inside Home Assistant is of no use in a browser."""
     if address := coordinator.data.get("address"):
         return f"{address}/config"
-    return None if entry.data.get(CONF_APP) else f"{coordinator.client.url}config"
+    return None if entry.data.get(CONF_APP) else str(coordinator.client.url / "config")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FolioscapeConfigEntry) -> bool:

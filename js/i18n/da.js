@@ -354,6 +354,7 @@ export default {
   'room.title': 'Stuekontrol',
   'room.screens': 'Skærme',
   'room.screen': 'Skærmen er tændt',
+  'room.named': '{name} er tændt',
   'room.away': 'ikke åben lige nu',
   'room.dimTonight': 'Dæmp i aften',
   'room.dimTonightOn': 'Dæmpet i aften',
