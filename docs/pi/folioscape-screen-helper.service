@@ -1,0 +1,22 @@
+# Switches the display itself off and on when the board is told to, from the phone or from Home Assistant.
+# Install on the machine the screen is connected to (as your desktop user, without sudo):
+#   sudo apt install wlopm ddcutil
+#   cp docs/pi/folioscape-screen-helper.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+# and start it from ~/.config/labwc/autostart together with the kiosk, see docs/raspberry-pi.md:
+#   systemctl --user --no-block start folioscape-screen-helper.service
+#
+# If the server runs on another machine, such as Home Assistant, change the address below.
+# If you have chosen a PIN, run the command in ExecStart once by hand with FOLIOSCAPE_PIN=… in front of it.
+
+[Unit]
+Description=Folioscape screen helper
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=FOLIOSCAPE_SERVER=http://127.0.0.1:8787
+Environment=FOLIOSCAPE_SCREEN=Wall
+ExecStart=/usr/bin/node %h/folioscape/tools/screen-helper.mjs
+Restart=always
+RestartSec=5

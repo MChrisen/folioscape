@@ -8,7 +8,8 @@ const RO = 3 * 3600e3,
 let used = {},
   now = null,
   t = 0,
-  wait = 150;
+  wait = 150,
+  invited = false;
 try {
   used = JSON.parse(localStorage.getItem(SAVE) || '{}');
 } catch {}
@@ -49,6 +50,12 @@ export function play(id, from = 0) {
   }
 }
 export const active = () => now;
+/** One of his ideas now, if there is one that suits the weather and the time. Asked for, so the three hours do not count */
+export function invite() {
+  if (now) return;
+  wait = 0;
+  invited = true;
+}
 export function stop() {
   now = null;
   wait = Math.max(wait, 60);
@@ -61,7 +68,8 @@ export function step(dt, s, thing, own = [], not = []) {
     const possible = [...SEQUENCES, ...own].filter((q) => q.can(s) && !not.includes(q.id));
     wait =
       Math.min(1800, Math.max(540, (RO / 1000 / Math.max(1, possible.length)) * 1.08)) * (0.7 + 0.6 * Math.random());
-    const free = possible.filter((q) => Date.now() - (used[q.id] || 0) > RO);
+    const free = possible.filter((q) => invited || Date.now() - (used[q.id] || 0) > RO);
+    invited = false;
     if (!free.length) return null;
     /* preferably one of those he has not done for the longest time */
     free.sort((a, b) => (used[a.id] || 0) - (used[b.id] || 0));

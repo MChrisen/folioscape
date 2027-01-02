@@ -78,6 +78,7 @@ import { demoStocks, DEMO } from './general-demo.js';
 import { known } from './sector.js';
 import { vn } from './gl.js';
 import * as wall from './screen.js';
+import * as power from './screen-power.js';
 import { qrSvg } from './qr.js';
 import * as remembered from './memory-view.js';
 import { SERVER } from './portfolio/store.js';
@@ -1388,6 +1389,7 @@ if (SERVER) {
       dim.setDimTonight(JSON.parse(m.data));
     } catch {}
   });
+  hear('idea', () => sequence.invite());
 }
 function follow(everything = false) {
   if (!LIVE) return;
@@ -1994,8 +1996,10 @@ let saved = 0,
   even = 0;
 let last = 0,
   lastSet = 0;
+/* switched off from Home Assistant or the phone: nothing is drawn until it is switched on again */
+let asleep = false;
 function frame(t) {
-  if (document.hidden) {
+  if (document.hidden || asleep) {
     raf = 0;
     return;
   }
@@ -2048,7 +2052,7 @@ function frame(t) {
   d.frame?.(ctx());
 }
 function startLoop() {
-  if (raf || document.hidden) return;
+  if (raf || document.hidden || asleep) return;
   last = 0;
   saved = 0;
   scaler?.reset();
@@ -2061,12 +2065,27 @@ function stopLoop() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopLoop();
-  else {
-    for (const o of odos) if (o.settling?.()) o.set(true);
-    if (LIVE) follow();
-    startLoop();
-  }
+  else resume();
 });
+function resume() {
+  for (const o of odos) if (o.settling?.()) o.set(true);
+  if (LIVE) follow();
+  startLoop();
+}
+if (SERVER && !q.has('shot'))
+  power.setup({
+    onSleep() {
+      asleep = true;
+      stopLoop();
+      wall.rest(true);
+    },
+    onWake() {
+      if (!asleep) return;
+      asleep = false;
+      wall.rest(false);
+      resume();
+    },
+  });
 if (gl) {
   sky.init();
   d.init?.(ctx());

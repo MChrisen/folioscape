@@ -31,7 +31,8 @@ export const RES_SCALE = parseResScale(globalThis.location?.search || '');
 let wanted = store(),
   live = () => false,
   real = () => false,
-  fit = () => {};
+  fit = () => {},
+  asleep = false;
 /* Screen Wake Lock: keep wall and TV screens awake while full-screen / kiosk / ?screen / ?tv is active */
 let wakeLock = null,
   wakePending = false,
@@ -80,13 +81,18 @@ const covers = () =>
     innerWidth >= screen.width - 1 &&
     innerHeight >= screen.height - 1,
   locked = () => ASKED || TV || HAS_SERVER() || (live() && covers());
+/** Switched off: the device may go to sleep by itself as well */
+export function rest(v) {
+  asleep = !!v;
+  update();
+}
 export function update() {
   if (SHOT) return;
   const on = locked() || wanted;
   document.body.classList.toggle('fill', on);
   document.body.classList.toggle('screen', locked());
   document.body.classList.toggle('tv', TV);
-  syncWakeLock(on);
+  syncWakeLock(on && !asleep);
   fit();
 }
 /* a reload while the server is away would end on the browser's error page, and nobody is there to press the button */

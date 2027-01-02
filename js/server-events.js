@@ -1,4 +1,4 @@
-// What the server tells the page while it is open: 'portfolio', 'saved', 'day', 'prices', 'guest', 'weekend', 'dim', 'ping' and 'reload'. One connection for the whole page, whoever listens,
+// What the server tells the page while it is open: 'portfolio', 'saved', 'day', 'prices', 'guest', 'weekend', 'dim', 'screen', 'idea', 'ping' and 'reload'. One connection for the whole page, whoever listens,
 // because a browser only opens six to the same server, and the other tabs and the page's own questions need theirs.
 import { restart } from './screen.js';
 export const SILENT_MS = 75e3;
@@ -11,6 +11,12 @@ const heard = new Set();
 const touch = () => {
   lastSeen = Date.now();
 };
+/* a board says so, and which one it is (?screen=Kitchen), so it can be switched on and off by name. See tools/screens.mjs */
+const who = () => {
+  if (!isBoard()) return '';
+  const name = new URLSearchParams(globalThis.location?.search).get('screen');
+  return '?board' + (name ? '&screen=' + encodeURIComponent(name) : '');
+};
 const isBoard = () => !/\/config(\.html)?\/?$/i.test(globalThis.location?.pathname || '');
 function stopWatch() {
   if (!watch) return;
@@ -21,7 +27,7 @@ function open() {
   clearTimeout(again);
   stopWatch();
   touch();
-  const s = (source = new EventSource('api/events'));
+  const s = (source = new EventSource('api/events' + who()));
   s.addEventListener('open', touch);
   s.addEventListener('ping', touch);
   s.addEventListener('message', touch);
