@@ -1,0 +1,428 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hvor er Folioscape?",
+        "description": "Den adresse, du åbner tavlen på, for eksempel 192.168.1.10.",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Navnet eller IP-adressen på den computer, Folioscape kører på.",
+          "port": "8787, medmindre du har ændret den."
+        }
+      },
+      "reconfigure": {
+        "title": "Folioscape er flyttet",
+        "description": "Den adresse, du åbner tavlen på, for eksempel 192.168.1.10.",
+        "data": {
+          "host": "Adresse",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Navnet eller IP-adressen på den computer, Folioscape kører på.",
+          "port": "8787, medmindre du har ændret den."
+        }
+      },
+      "pin": {
+        "title": "Tavlen har en pinkode",
+        "description": "Home Assistant bytter den til sin egen nøgle. Selve pinkoden gemmes ikke.",
+        "data": {
+          "pin": "Pinkode"
+        },
+        "data_description": {
+          "pin": "Den, du skriver på telefonen."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Folioscape vil have pinkoden igen",
+        "description": "Pinkoden er blevet ændret, eller alle enheder er logget ud.",
+        "data": {
+          "pin": "Pinkode"
+        },
+        "data_description": {
+          "pin": "Den, du skriver på telefonen."
+        }
+      },
+      "confirm": {
+        "title": "Folioscape er klar",
+        "description": "Alle skærme, gæstetilstand og dagens tal føjes til Home Assistant.",
+        "data": {
+          "amounts": "Beløb i Home Assistant"
+        },
+        "data_description": {
+          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Uden får du kun procenter."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Der er ikke svar fra Folioscape på den adresse.",
+      "invalid_auth": "Pinkoden er forkert.",
+      "too_many": "For mange forsøg. Vent lidt, og prøv igen."
+    },
+    "abort": {
+      "already_configured": "Denne Folioscape er allerede sat op.",
+      "already_in_progress": "Den er allerede ved at blive sat op.",
+      "cannot_connect": "Der er ikke svar fra Folioscape.",
+      "reauth_successful": "Home Assistant er lukket ind igen.",
+      "reconfigure_successful": "Den nye adresse er gemt.",
+      "another_board": "Det er en anden Folioscape."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Folioscape",
+        "data": {
+          "amounts": "Beløb i Home Assistant",
+          "screen_address": "Adresse til andre skærme"
+        },
+        "data_description": {
+          "amounts": "Tilføjer samlet værdi, gevinst og dagens udvikling i penge. Home Assistant gemmer historikken, og alle, der bruger Home Assistant, kan se dem. Uden får du kun procenter.",
+          "screen_address": "Kun hvis casting åbner den forkerte adresse. For eksempel http://192.168.1.10:8787."
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Begynd med http:// eller https://."
+    }
+  },
+  "exceptions": {
+    "unreachable": {
+      "message": "Folioscape svarer ikke: {error}"
+    },
+    "locked": {
+      "message": "Folioscape vil have pinkoden igen."
+    },
+    "failed": {
+      "message": "Folioscape kunne ikke gøre det: {error}"
+    },
+    "no_address": {
+      "message": "Adressen på Folioscape blev ikke fundet. Skriv en adresse til andre skærme under Konfigurer."
+    },
+    "cast_failed": {
+      "message": "Tavlen kunne ikke åbnes på skærmen: {error}"
+    },
+    "cannot_cast": {
+      "message": "{entity} kan ikke få besked på at åbne en webside. Det kan Chromecast, Google TV, Android TV, LG webOS og Fully Kiosk."
+    },
+    "cannot_stop": {
+      "message": "{entity} er ikke en Chromecast. Brug dens egen styring."
+    }
+  },
+  "entity": {
+    "switch": {
+      "screens": {
+        "name": "Skærme"
+      },
+      "guest_mode": {
+        "name": "Gæstetilstand"
+      },
+      "dim_tonight": {
+        "name": "Dæmp i aften"
+      },
+      "night_dimming": {
+        "name": "Dæmp om natten"
+      },
+      "visitors": {
+        "name": "Besøg fra aktier"
+      },
+      "antics": {
+        "name": "Mandens påfund"
+      },
+      "christmas": {
+        "name": "Sne og jul i december"
+      }
+    },
+    "number": {
+      "brightness": {
+        "name": "Lysstyrke på alle skærme"
+      },
+      "dim_strength": {
+        "name": "Hvor mørkt om natten"
+      },
+      "screen_brightness": {
+        "name": "Lysstyrke"
+      }
+    },
+    "time": {
+      "dim_start": {
+        "name": "Natten begynder"
+      },
+      "dim_end": {
+        "name": "Natten slutter"
+      }
+    },
+    "button": {
+      "show_weekend": {
+        "name": "Vis weekenden"
+      },
+      "idea": {
+        "name": "Giv manden en idé"
+      },
+      "reload": {
+        "name": "Genstart tavlerne"
+      }
+    },
+    "binary_sensor": {
+      "market_open": {
+        "name": "Børsen",
+        "state": {
+          "on": "Åben",
+          "off": "Lukket"
+        }
+      },
+      "earnings_today": {
+        "name": "Regnskab i dag"
+      },
+      "visit": {
+        "name": "Besøg"
+      },
+      "record": {
+        "name": "Rekorddag"
+      },
+      "screen_connected": {
+        "name": "Tavle"
+      }
+    },
+    "event": {
+      "moment": {
+        "name": "Øjeblik",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "market_open": "Børsen åbnede",
+              "market_close": "Børsen lukkede",
+              "record": "Ny rekord",
+              "visit": "En aktie kom på besøg",
+              "earnings_out": "Regnskabet er ude",
+              "bloom": "I blomst, op 5 %",
+              "thunder": "Torden, ned 3,5 %"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "earnings": {
+        "name": "Regnskaber"
+      }
+    },
+    "sensor": {
+      "day": {
+        "name": "I dag"
+      },
+      "weather": {
+        "name": "Vejret i landskabet",
+        "state": {
+          "waterspout": "Skypumpe",
+          "thunder": "Torden",
+          "rain": "Regn",
+          "grey": "Gråt",
+          "mist": "Dis",
+          "bright": "Lyst",
+          "green": "Grøn eng",
+          "bloom": "I blomst"
+        }
+      },
+      "currency_day": {
+        "name": "Valuta i dag"
+      },
+      "best": {
+        "name": "Bedst i dag"
+      },
+      "worst": {
+        "name": "Dårligst i dag"
+      },
+      "next_earnings": {
+        "name": "Næste regnskab"
+      },
+      "time_weighted": {
+        "name": "Tidsvægtet afkast"
+      },
+      "gain_percent": {
+        "name": "Gevinst i procent"
+      },
+      "stones": {
+        "name": "Sten i varden"
+      },
+      "milestone": {
+        "name": "Mangler til milepælen i procent"
+      },
+      "market": {
+        "name": "Børsens døgn",
+        "state": {
+          "overnight": "Nat",
+          "pre": "Pre-market",
+          "open": "Åben",
+          "after": "Eftermarked",
+          "closed": "Lukket"
+        }
+      },
+      "market_opens": {
+        "name": "Børsen åbner"
+      },
+      "market_closes": {
+        "name": "Børsen lukker"
+      },
+      "prices_at": {
+        "name": "Kurser hentet"
+      },
+      "boards": {
+        "name": "Åbne tavler"
+      },
+      "value": {
+        "name": "Samlet værdi"
+      },
+      "day_change": {
+        "name": "I dag i penge"
+      },
+      "gain": {
+        "name": "Gevinst"
+      },
+      "milestone_left": {
+        "name": "Mangler til milepælen"
+      }
+    },
+    "select": {
+      "market": {
+        "name": "Markedets rytme",
+        "state": {
+          "automatic": "Automatisk",
+          "us": "USA (New York)",
+          "co": "Danmark (København)",
+          "st": "Sverige (Stockholm)",
+          "ol": "Norge (Oslo)",
+          "he": "Finland (Helsinki)",
+          "de": "Tyskland (Frankfurt)",
+          "l": "Storbritannien (London)",
+          "pa": "Frankrig (Paris)",
+          "as": "Holland (Amsterdam)"
+        }
+      },
+      "language": {
+        "name": "Sprog",
+        "state": {
+          "automatic": "Automatisk",
+          "da": "Dansk",
+          "en": "English"
+        }
+      },
+      "currency": {
+        "name": "Valuta",
+        "state": {
+          "automatic": "Automatisk"
+        }
+      },
+      "clock": {
+        "name": "Ur",
+        "state": {
+          "automatic": "Automatisk",
+          "12": "12 timer",
+          "24": "24 timer"
+        }
+      },
+      "hemisphere": {
+        "name": "Årstider",
+        "state": {
+          "automatic": "Automatisk",
+          "north": "Nordlige halvkugle",
+          "south": "Sydlige halvkugle"
+        }
+      },
+      "flag": {
+        "name": "Flag ved ny rekord",
+        "state": {
+          "automatic": "Automatisk",
+          "dk": "Danmark",
+          "se": "Sverige",
+          "no": "Norge",
+          "fi": "Finland",
+          "is": "Island",
+          "de": "Tyskland",
+          "nl": "Holland",
+          "be": "Belgien",
+          "fr": "Frankrig",
+          "it": "Italien",
+          "ie": "Irland",
+          "pl": "Polen",
+          "at": "Østrig",
+          "us": "USA",
+          "plain": "Ensfarvet",
+          "none": "Intet flag"
+        }
+      }
+    }
+  },
+  "services": {
+    "guest_mode": {
+      "name": "Gæstetilstand",
+      "description": "Skjuler alle beløb på alle skærme. Den slutter kl. 03.00, medmindre du vælger andet.",
+      "fields": {
+        "enabled": {
+          "name": "Til",
+          "description": "Slå den til eller fra."
+        },
+        "duration": {
+          "name": "Hvor længe",
+          "description": "Fra et minut til 24 timer."
+        },
+        "until_turned_off": {
+          "name": "Indtil den slås fra",
+          "description": "Den bliver ved, så længe du vil."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Kun nødvendig, hvis du har flere."
+        }
+      }
+    },
+    "show_weekend": {
+      "name": "Vis weekenden",
+      "description": "Viser porteføljens historie på alle skærme i et stykke tid.",
+      "fields": {
+        "minutes": {
+          "name": "Minutter",
+          "description": "Fra 1 til 30."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Kun nødvendig, hvis du har flere."
+        }
+      }
+    },
+    "cast": {
+      "name": "Vis på en skærm",
+      "description": "Åbner tavlen på et tv eller en tablet. Den bliver sin egen skærm, som kan dæmpes og slukkes.",
+      "fields": {
+        "entity_id": {
+          "name": "Skærm",
+          "description": "Chromecast, Google TV, Android TV, LG webOS eller Fully Kiosk."
+        },
+        "screen": {
+          "name": "Skærmens navn",
+          "description": "Det, skærmen hedder i Folioscape. Ellers afspillerens navn."
+        },
+        "guest": {
+          "name": "Uden beløb",
+          "description": "Denne skærm viser altid kun procenter."
+        },
+        "config_entry_id": {
+          "name": "Folioscape",
+          "description": "Kun nødvendig, hvis du har flere."
+        }
+      }
+    },
+    "stop_cast": {
+      "name": "Stop visning",
+      "description": "Lukker tavlen på en Chromecast, hvis det er den, den viser.",
+      "fields": {
+        "entity_id": {
+          "name": "Skærm",
+          "description": "Chromecasten."
+        }
+      }
+    }
+  }
+}

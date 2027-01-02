@@ -1,0 +1,15 @@
+{
+  "domain": "folioscape",
+  "name": "Folioscape",
+  "after_dependencies": ["androidtv", "androidtv_remote", "cast", "fully_kiosk", "hassio", "webostv"],
+  "codeowners": ["@MChrisen"],
+  "config_flow": true,
+  "dependencies": ["network", "zeroconf"],
+  "documentation": "https://github.com/MChrisen/folioscape/blob/main/docs/home-assistant.md",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/MChrisen/folioscape/issues",
+  "requirements": [],
+  "version": "1.1.0",
+  "zeroconf": ["_folioscape._tcp.local."]
+}

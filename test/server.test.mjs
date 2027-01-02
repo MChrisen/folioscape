@@ -250,7 +250,8 @@ test('with a PIN other devices can neither read nor change, and the board itself
   assert.equal((await ask('portfolio')).status, 200, 'the machine itself');
   assert.equal((await ask('portfolio', { phone: true, cookie: set.cookie })).status, 200, 'the phone that chose it');
   const file = readFileSync(path.join(data, 'access.json'), 'utf8');
-  assert.ok(!file.includes('4711') && !file.includes(set.cookie.split('=')[1]));
+  /* the whole PIN: four digits alone turn up by chance among the hex of a hash */
+  assert.ok(!file.includes('4711-x') && !file.includes(set.cookie.split('=')[1]));
   const ok = await ask('unlock', { method: 'POST', body: { pin: '4711-x' }, phone: true });
   assert.equal(ok.status, 200);
   assert.equal((await ask('portfolio', { phone: true, cookie: ok.cookie })).status, 200);
