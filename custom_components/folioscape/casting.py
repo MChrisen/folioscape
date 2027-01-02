@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from ipaddress import ip_address
 import shlex
 import socket
@@ -59,14 +60,18 @@ async def screen_address(hass: HomeAssistant, entry: FolioscapeConfigEntry) -> U
 
 
 async def screen_url(
-    hass: HomeAssistant, coordinator: FolioscapeCoordinator, name: str, guest: bool
+    hass: HomeAssistant,
+    coordinator: FolioscapeCoordinator,
+    name: str,
+    guest: bool,
+    device: str,
 ) -> str:
     """Return the whole address, with what it takes to get past the PIN once."""
     query = {"tv": "", "screen": name}
     if guest:
         query["guest"] = ""
     if coordinator.data["pin"] and (
-        once := await coordinator.client.screen_pass(name)
+        once := await coordinator.ask(coordinator.client.screen_pass(name, device))
     ):
         query["pass"] = once
     address = await screen_address(hass, coordinator.config_entry)
@@ -119,9 +124,13 @@ def _chromecast(uuid: str, url: str | None, zeroconf: object) -> bool:
             raise ConnectionError("refused")
         return True
     finally:
-        for cast in casts:
-            cast.disconnect(timeout=3)
-        browser.stop_discovery()
+        try:
+            for cast in casts:
+                # A Chromecast that is switched off does not stop in time, and that is not the news.
+                with contextlib.suppress(Exception):
+                    cast.disconnect(timeout=3)
+        finally:
+            browser.stop_discovery()
 
 
 async def _with_chromecast(hass: HomeAssistant, uuid: str, url: str | None) -> bool:

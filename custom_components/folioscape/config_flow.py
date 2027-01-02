@@ -143,9 +143,30 @@ class FolioscapeConfigFlow(ConfigFlow, domain=DOMAIN):
         who = await self._who()
         if not who or who != discovery_info.properties.get("id"):
             return self.async_abort(reason="cannot_connect")
-        await self.async_set_unique_id(who)
-        self._abort_if_unique_id_configured(updates=dict(self._data))
+        entry = await self.async_set_unique_id(who)
+        # Everybody on the network can read the id, so it proves nothing. An entry with a
+        # key never follows an announcement: the key would go to whoever made it. One
+        # without a key does, when nobody answers at the old address any more.
+        moved = (
+            entry is not None
+            and not entry.data.get(CONF_KEY)
+            and CONF_HOST in entry.data
+            and not await self._still_at(entry, who)
+        )
+        self._abort_if_unique_id_configured(updates=dict(self._data) if moved else None)
         return await self._next()
+
+    async def _still_at(self, entry: ConfigEntry, who: str) -> bool:
+        """Return whether the board still answers where the entry says it is."""
+        client = Folioscape(
+            async_get_clientsession(self.hass),
+            entry.data[CONF_HOST],
+            entry.data[CONF_PORT],
+        )
+        try:
+            return (await client.health()).get("id") == who
+        except FolioscapeError:
+            return False
 
     @override
     async def async_step_hassio(

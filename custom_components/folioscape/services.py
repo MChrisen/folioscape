@@ -53,7 +53,7 @@ async def _cast(call: ServiceCall) -> None:
             entity = registry.async_get(entity_id)
             name = (state and state.name) or (entity and entity.original_name) or "TV"
         name = name[:30]
-        url = await screen_url(call.hass, coordinator, name, call.data["guest"])
+        url = await screen_url(call.hass, coordinator, name, call.data["guest"], entity_id)
         # A screen that was switched off would otherwise open and stay black.
         for screen in coordinator.data["screens"]["screens"]:
             if screen["name"] == name and not screen["on"]:

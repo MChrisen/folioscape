@@ -142,9 +142,10 @@ class Folioscape:
         """Remove a screen that is no longer used."""
         await self.request("DELETE", "screens", {"id": screen})
 
-    async def screen_pass(self, name: str) -> str | None:
-        """Return what lets a screen in without typing the PIN, or None without a PIN."""
-        return (await self.request("POST", "screens/pass", {"name": name})).get("pass")
+    async def screen_pass(self, name: str, device: str) -> str | None:
+        """Return what lets a device in without typing the PIN, or None without a PIN."""
+        body = {"name": name, "device": device}
+        return (await self.request("POST", "screens/pass", body)).get("pass")
 
     async def events(self) -> AsyncIterator[str]:
         """Yield the name of each thing that happens, for as long as the line holds."""

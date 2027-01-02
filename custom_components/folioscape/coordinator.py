@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, override
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -48,6 +48,7 @@ class FolioscapeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.hub_id = ""
         self._moments = Moments()
+        self._news: list[tuple[str, dict[str, Any]]] = []
         self._tell: set[Callable[[str, dict[str, Any]], None]] = set()
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -63,10 +64,22 @@ class FolioscapeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_key="unreachable",
                 translation_placeholders={"error": str(err)},
             ) from err
-        for moment, about in self._moments.find(self.data, new):
+        self._news += self._moments.find(self.data, new)
+        return new
+
+    @callback
+    @override
+    def async_update_listeners(self) -> None:
+        """Show the new numbers first, and then say what happened.
+
+        After a break the entities are not available until now, and an automation does
+        not hear a moment that comes before that.
+        """
+        super().async_update_listeners()
+        news, self._news = self._news, []
+        for moment, about in news:
             for tell in list(self._tell):
                 tell(moment, about)
-        return new
 
     @callback
     def on_moment(self, tell: Callable[[str, dict[str, Any]], None]) -> CALLBACK_TYPE:
@@ -90,10 +103,10 @@ class FolioscapeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             wait = min(60, wait * 2)
             await self.async_request_refresh()
 
-    async def do(self, what: Awaitable[Any]) -> None:
-        """Carry out a wish, and show the result at once."""
+    async def ask[T](self, what: Awaitable[T]) -> T:
+        """Wait for an answer, and explain it when there is none."""
         try:
-            await what
+            return await what
         except FolioscapeAuthError as err:
             self.config_entry.async_start_reauth(self.hass)
             raise HomeAssistantError(
@@ -105,4 +118,8 @@ class FolioscapeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_key="failed",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+    async def do(self, what: Awaitable[Any]) -> None:
+        """Carry out a wish, and show the result at once."""
+        await self.ask(what)
         await self.async_refresh()

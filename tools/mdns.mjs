@@ -82,9 +82,13 @@ export function announcement({ name, host, port, ips, txt }, ttl = TTL) {
 }
 /** Starts answering. info(): {name, host, port, ips, txt}, asked again every time, because an address can change. Returns a function that says goodbye and stops.
     The board works just as well without it, so an error only means silence */
-export function announce(info) {
-  let socket = dgram.createSocket({ type: 'udp4', reuseAddr: true }),
-    timers = [];
+export function announce(
+  info,
+  { create = () => dgram.createSocket({ type: 'udp4', reuseAddr: true }), retry = 60e3 } = {},
+) {
+  let socket = null,
+    timers = [],
+    over = false;
   const send = (ttl) => {
       const i = info();
       if (!socket || !i.ips.length) return;
@@ -94,13 +98,20 @@ export function announce(info) {
     },
     close = () => {
       timers.forEach(clearTimeout);
+      timers = [];
       try {
         socket?.close();
       } catch {}
       socket = null;
+    },
+    /* the network may come later than the server does */
+    later = () => {
+      close();
+      if (over) return;
+      timers = [setTimeout(open, retry)];
+      timers[0].unref();
     };
-  socket.on('error', close);
-  socket.on('message', (b) => {
+  const answer = (b) => {
     const i = info(),
       mine = [TYPE, `${i.name}.${TYPE}`.toLowerCase(), `${i.host}.local`.toLowerCase()];
     if (
@@ -110,21 +121,29 @@ export function announce(info) {
       )
     )
       send();
-  });
-  socket.bind(PORT, () => {
-    try {
-      socket.addMembership(GROUP);
-      socket.setMulticastTTL(255);
-    } catch {
-      return close();
-    }
-    timers = [0, 1000, 5000].map((ms) => setTimeout(send, ms));
-    timers.forEach((x) => x.unref());
-  });
-  socket.unref();
+  };
+  function open() {
+    const s = (socket = create());
+    s.on('error', () => s === socket && later());
+    s.on('message', answer);
+    s.bind(PORT, () => {
+      if (s !== socket) return;
+      try {
+        s.addMembership(GROUP);
+        s.setMulticastTTL(255);
+      } catch {
+        return later();
+      }
+      timers = [0, 1000, 5000].map((ms) => setTimeout(send, ms));
+      timers.forEach((x) => x.unref());
+    });
+    s.unref();
+  }
+  open();
   return () =>
     new Promise((done) => {
-      if (!socket) return done();
+      over = true;
+      if (!socket) return done(close());
       const i = info();
       if (!i.ips.length) return done(close());
       try {

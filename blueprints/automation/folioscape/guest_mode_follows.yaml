@@ -1,6 +1,6 @@
 blueprint:
   name: "Folioscape: guest mode when there are guests"
-  description: Hides the amounts while something in Home Assistant is on, such as a "guests" helper, a calendar or a TV, and shows them again afterwards.
+  description: Hides the amounts while something in Home Assistant is on, such as a "guests" helper, a calendar or a TV, and shows them again afterwards. If the sensor loses its connection just as the guests leave, the amounts stay hidden until you switch guest mode off yourself.
   domain: automation
   source_url: https://github.com/MChrisen/folioscape/blob/main/blueprints/automation/folioscape/guest_mode_follows.yaml
   author: MChrisen

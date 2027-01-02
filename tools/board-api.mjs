@@ -17,6 +17,7 @@
 //   DELETE /api/everything {confirm: true}
 // Guest mode opens no doors: a device that has not entered the PIN gets 401 for everything with an amount in it, whether the mode is on or off.
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { readJson, writeJson, replaceJson, tidy } from './storage.mjs';
 import { createAccess, pinFault } from './access.mjs';
@@ -202,7 +203,12 @@ export async function createBoard({
       if (!access.on) return { ok: true };
       if (access.wait()) throw refuse('wait', 429, { seconds: access.wait() });
       const key = await access.unlock(b.pin, r, client);
-      if (!key) throw refuse(access.wait() ? 'wait' : 'wrong', access.wait() ? 429 : 403, { seconds: access.wait() });
+      /* tried: this guess was looked at and was wrong, so a program must not make it again */
+      if (!key)
+        throw refuse(access.wait() ? 'wait' : 'wrong', access.wait() ? 429 : 403, {
+          seconds: access.wait(),
+          tried: true,
+        });
       return client ? { ok: true, key } : { ok: true };
     },
     'PUT /api/pin': async (q, r) => {
@@ -281,9 +287,12 @@ export async function createBoard({
       return screens.state();
     },
     'POST /api/screens/pass': async (q) => {
-      const id = screenId((await body(q)).name);
-      if (!id) throw refuse('invalid', 400);
-      return { pass: access.pass('screen:' + id) };
+      /* device: two televisions can show the same screen, and each needs a key of its own */
+      const { name, device } = await body(q),
+        id = screenId(name);
+      if (!id || (device !== undefined && (typeof device !== 'string' || device.length > 255)))
+        throw refuse('invalid', 400);
+      return { pass: access.pass('screen:' + id + (device ? ':' + device : '')) };
     },
     'POST /api/idea': (q) => {
       q.resume?.();
@@ -364,6 +373,12 @@ export async function createBoard({
   }
   return {
     id,
+    /** Is in our own page and nowhere else, so a request with it comes from one of ours */
+    get pageKey() {
+      return createHash('sha256')
+        .update('page ' + salt)
+        .digest('base64url');
+    },
     handle,
     portfolio,
     symbols,

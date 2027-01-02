@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.folioscape.api import FolioscapeError
 from custom_components.folioscape.casting import screen_url
 from custom_components.folioscape.config_flow import bare_host
 from custom_components.folioscape.const import DOMAIN
@@ -20,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -37,12 +39,14 @@ def found(board: Board, name: str) -> ZeroconfServiceInfo:
     )
 
 
-async def set_up(hass: HomeAssistant, board: Board, **options: object) -> MockConfigEntry:
+async def set_up(
+    hass: HomeAssistant, board: Board, data: dict | None = None, **options: object
+) -> MockConfigEntry:
     """Set it up without the dialogue."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=board.ask("health")["id"],
-        data={"host": board.host, "port": board.port, "key": None},
+        data={"host": board.host, "port": board.port, "key": None, **(data or {})},
         options=options,
     )
     entry.add_to_hass(hass)
@@ -82,6 +86,53 @@ async def test_an_impostor_is_not_offered(hass: HomeAssistant, board: Board) -> 
         data=found(board, "somebody else"),
     )
     assert result["reason"] == "cannot_connect"
+
+
+@pytest.mark.parametrize(
+    ("key", "follows"), [("k" * 43, False), (None, True)], ids=["with a key", "without"]
+)
+async def test_a_key_never_follows_an_announcement(
+    hass: HomeAssistant, board: Board, key: str | None, follows: bool
+) -> None:
+    """Anybody can announce the right id, and would be sent the key."""
+    who = board.ask("health")["id"]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=who,
+        data={"host": board.host, "port": 1, "key": key},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=found(board, who)
+    )
+    await hass.async_block_till_done()
+    assert result["reason"] == "already_configured"
+    assert entry.data["port"] == (board.port if follows else 1)
+
+
+async def test_a_moment_after_a_break_is_heard(hass: HomeAssistant, board: Board) -> None:
+    """The entity is there again before it says what happened."""
+    entry = await set_up(hass, board)
+    coordinator = entry.runtime_data
+    event = "event.folioscape_moment"
+    coordinator.async_set_update_error(FolioscapeError("away"))
+    await hass.async_block_till_done()
+    assert hass.states.get(event).state == "unavailable"
+    went: list[tuple[str, str]] = []
+    async_track_state_change_event(
+        hass,
+        event,
+        lambda e: went.append((e.data["old_state"].state, e.data["new_state"].state)),
+    )
+    with patch.object(
+        coordinator._moments, "find", return_value=[("market_open", {})]
+    ):
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert len(went) == 2
+    assert went[0][0] == "unavailable"
+    assert went[1][0] != "unavailable"
+    assert hass.states.get(event).attributes["event_type"] == "market_open"
 
 
 async def test_the_app_lets_itself_in(hass: HomeAssistant, board: Board) -> None:
@@ -159,7 +210,7 @@ async def test_casting(hass: HomeAssistant, board: Board) -> None:
         "custom_components.folioscape.casting.network.async_get_source_ip",
         AsyncMock(return_value="192.168.1.10"),
     ):
-        url = await screen_url(hass, entry.runtime_data, "Køkken", True)
+        url = await screen_url(hass, entry.runtime_data, "Køkken", True, "media_player.x")
         assert url.startswith(f"http://192.168.1.10:{board.port}/?tv=&screen=K")
         assert url.endswith("&guest=")
         lg = async_mock_service(hass, "webostv", "command")

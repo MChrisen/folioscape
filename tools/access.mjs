@@ -90,7 +90,13 @@ export async function createAccess(dir, { now = Date.now, appKey = '' } = {}) {
         (!!a && ((a.devices || []).includes(digest(k)) || Object.values(a.slots || {}).includes(digest(k))))),
     passes = new Map() /* a pass → {slot, until} */,
     save = () => writeJson(file, a),
-    give = (r, k) => r.setHeader('Set-Cookie', `${COOKIE}=${k}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${YEAR}`),
+    /* inside Home Assistant the address is shared with everything else that runs there, so the cookie stays under our own part of it */
+    under = (q) => {
+      const p = q?.fromHomeAssistant && q.headers['x-ingress-path'];
+      return typeof p === 'string' && /^\/api\/hassio_ingress\/[\w-]+$/.test(p) ? p + '/' : '/';
+    },
+    give = (r, k) =>
+      r.setHeader('Set-Cookie', `${COOKIE}=${k}; Path=${under(r.req)}; HttpOnly; SameSite=Strict; Max-Age=${YEAR}`),
     key = (r) => {
       const k = randomBytes(32).toString('base64url');
       a.devices = [...(a.devices || []), digest(k)].slice(-30);
@@ -99,8 +105,17 @@ export async function createAccess(dir, { now = Date.now, appKey = '' } = {}) {
     /* programs and screens have a place of their own each, so a new key replaces the old one and never pushes a phone out */
     slot = (name) => {
       const k = randomBytes(32).toString('base64url'),
-        rest = Object.entries(a.slots || {}).filter(([n]) => n !== name);
-      a.slots = Object.fromEntries([...rest, [name, digest(k)]].slice(-30));
+        all = [...Object.entries(a.slots || {}).filter(([n]) => n !== name), [name, digest(k)]];
+      /* when there are too many, an old television goes before a program does */
+      while (all.length > 30)
+        all.splice(
+          Math.max(
+            0,
+            all.findIndex(([n]) => n.startsWith('screen:')),
+          ),
+          1,
+        );
+      a.slots = Object.fromEntries(all);
       return k;
     };
   return {
