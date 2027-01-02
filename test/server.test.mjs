@@ -294,7 +294,7 @@ test('reload requires auth and same-origin and broadcasts an SSE reload event', 
   assert.equal((await ask('reload', { method: 'POST', phone: true })).status, 401);
   assert.equal((await ask('reload', { method: 'POST', origin: 'http://evil.example' })).status, 403);
   const c = new AbortController();
-  const r = await fetch(`http://127.0.0.1:${port}/api/events`, { signal: c.signal });
+  const r = await fetch(`http://127.0.0.1:${port}/api/events?board`, { signal: c.signal });
   assert.equal(r.status, 200);
   const gotReload = (async () => {
     let text = '';
